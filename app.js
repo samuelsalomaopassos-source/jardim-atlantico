@@ -144,6 +144,7 @@ function updateClock() {
   const live = simMinutes === null;
   const date = live ? new Date() : bahiaDate(simMinutes);
   const pos = applyLight(date);
+  if (window.JA3D) window.JA3D.setTime(date);
   $('#clockTime').textContent = fmtHM(date);
   $('#clockLabel').textContent = live ? 'Agora em Mucuri' : 'Simulando em Mucuri';
   $('#clockDot').classList.toggle('sim', !live);
@@ -169,6 +170,16 @@ function initHero() {
   $('#scrub').addEventListener('input', e => { simMinutes = +e.target.value; updateClock(); });
   $('#clockReset').addEventListener('click', () => { simMinutes = null; updateClock(); });
   addEventListener('resize', () => { layoutHero(); updateClock(); });
+}
+
+window.JAX = { Sun, lightAt, CONFIG, currentDate: () => simMinutes === null ? new Date() : bahiaDate(simMinutes) };
+
+/* ---------- SCROLL SUAVE ---------- */
+let lenis = null;
+if (window.Lenis && !reduced) {
+  lenis = new Lenis({ lerp: .085, smoothWheel: true });
+  const raf = t => { lenis.raf(t); requestAnimationFrame(raf); }; requestAnimationFrame(raf);
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; const id = a.getAttribute('href'); if (id.length < 2) return; const el = document.querySelector(id); if (!el) return; e.preventDefault(); lenis.scrollTo(el, { offset: id === '#lotes' ? -70 : 0, duration: 1.6 }); });
 }
 
 /* ---------- NAV + VOO ---------- */

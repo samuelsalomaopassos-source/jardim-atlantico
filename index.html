@@ -111,6 +111,23 @@
   <div class="num"><b data-count="53">53</b><span>lotes de esquina</span></div>
 </section>
 
+<!-- MAQUETE 3D -->
+<section class="maquete" id="maquete" aria-label="Maquete 3D do residencial">
+  <div class="mq-stage">
+    <canvas id="mq" aria-label="Maquete 3D do Residencial Jardim Atlântico com os lotes livres em dourado"></canvas>
+    <div class="mq-shade"></div>
+    <div class="mq-caps">
+      <div class="mq-cap" data-i="0"><span class="cap-n">A planta, viva</span><h2>Cada rua no<br><em>lugar certo.</em></h2><p>Esta maquete foi montada a partir da planta oficial. Ruas, quadras e orla estão nas posições reais, e os 89 lotes livres brilham em dourado.</p></div>
+      <div class="mq-cap" data-i="1"><span class="cap-n">Quadra U</span><h2>A primeira<br><em>quadra do mar.</em></h2><p>São 13 lotes de 800 m², entre a vegetação de restinga e a faixa de areia.</p></div>
+      <div class="mq-cap" data-i="2"><span class="cap-n">Vizinhança pronta</span><h2>Ruas calmas,<br><em>casas de pé.</em></h2><p>Entre casas já construídas há lotes de 456 a 1.083 m². 53 deles são de esquina.</p></div>
+      <div class="mq-cap" data-i="3"><span class="cap-n">Vista de cima</span><h2>Agora,<br><em>escolha o seu.</em></h2><p>Daqui de cima, a maquete vira o mapa interativo logo abaixo.</p></div>
+    </div>
+    <p class="mq-note">Maquete ilustrativa. Casas e vegetação são representações artísticas; ruas, quadras, orla e lotes seguem a planta.</p>
+    <div class="mq-bar" aria-hidden="true"><i></i></div>
+    <div class="mq-fade" aria-hidden="true"></div>
+  </div>
+</section>
+
 <!-- MAPA -->
 <section class="lotes" id="lotes" aria-label="Mapa de lotes">
   <div class="sec-head">
@@ -138,7 +155,7 @@
   </div>
 
   <div class="map-shell">
-    <div class="map-wrap" id="mapWrap">
+    <div class="map-wrap" id="mapWrap" data-lenis-prevent>
       <svg id="map" role="img" aria-label="Planta do Residencial Jardim Atlântico com os lotes disponíveis">
         <defs>
           <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="3" fill="#b9a27a"/><line x1="0" y1="0" x2="0" y2="3" stroke="#8a6a28" stroke-width="1.4"/></pattern>
@@ -264,7 +281,7 @@
 </footer>
 
 <!-- PAINEL DO CORRETOR -->
-<div class="panel" id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+<div class="panel" id="panel" data-lenis-prevent hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle">
   <div class="panel-box">
     <button class="drawer-close" id="panelClose" aria-label="Fechar">×</button>
     <h3 id="panelTitle">Área do corretor</h3>
@@ -286,7 +303,9 @@
   </div>
 </div>
 
+<script src="vendor/lenis.min.js" defer></script>
 <script src="data.js" defer></script>
 <script src="app.js" defer></script>
+<script type="module" src="maquete.js"></script>
 </body>
 </html>
