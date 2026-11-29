@@ -264,44 +264,128 @@ spots.forEach((s, i) => {
 pools.count = nPool;
 scene.add(bodies, roofs, pools);
 
-/* ---------- restinga e coqueiros ---------- */
-{
-  const bushG = new THREE.IcosahedronGeometry(1, 1);
-  const nB = mobile ? 900 : 1600;
-  const bush = new THREE.InstancedMesh(bushG, new THREE.MeshStandardMaterial({ color: '#4f6a36', roughness: 1, flatShading: true }), nB);
-  const bc = ['#4a6533', '#58753b', '#3f5a2e', '#6b7f41'].map(c => new THREE.Color(c));
-  for (let i = 0; i < nB; i++) {
-    const a = (rnd() - .5) * 2600, o = -rnd() * 62 - 2;
-    const [x, z] = AC(a, o), s = 2.2 + rnd() * 3.6;
-    o3.position.set(x, s * .35, z); o3.rotation.set(rnd(), rnd() * 6, 0); o3.scale.set(s * 1.3, s * .8, s * 1.3); o3.updateMatrix();
-    bush.setMatrixAt(i, o3.matrix); bush.setColorAt(i, bc[i % 4]);
+/* ---------- vegetação: geometrias ---------- */
+const WIND = { value: 0 };
+function addWind(mat, strength, frond) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uWind = WIND;
+    sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+      float wph = uWind * 1.35 + ip.x * .045 + ip.z * .031;
+      float wk = ${frond ? 'uv.x * uv.x' : 'max(position.y - .35, 0.)'};
+      transformed.x += sin(wph) * ${strength.toFixed(3)} * wk;
+      transformed.z += cos(wph * .83) * ${(strength * .6).toFixed(3)} * wk;
+      ${frond ? `transformed.y += sin(wph * 1.9 + uv.x * 3.) * ${(strength * .7).toFixed(3)} * wk;` : ''}`);
+  };
+  return mat;
+}
+function merge(geos) {
+  const parts = geos.map(g => g.index ? g.toNonIndexed() : g);
+  const total = parts.reduce((s, g) => s + g.attributes.position.count, 0), out = new THREE.BufferGeometry();
+  ['position', 'normal', 'color', 'uv'].forEach(n => {
+    if (!parts.every(g => g.attributes[n])) return;
+    const size = parts[0].attributes[n].itemSize, arr = new Float32Array(total * size); let o = 0;
+    parts.forEach(g => { arr.set(g.attributes[n].array, o); o += g.attributes[n].array.length; });
+    out.setAttribute(n, new THREE.BufferAttribute(arr, size));
+  });
+  return out;
+}
+function paint(g, fn) { // fn(x, y, z) -> THREE.Color
+  const p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const col = fn(p.getX(i), p.getY(i), p.getZ(i)); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
+const C = h => new THREE.Color(h);
+const lerpC = (a, b, t) => a.clone().lerp(b, THREE.MathUtils.clamp(t, 0, 1));
+const wob = (x, y, z) => 1 + .16 * Math.sin(x * 5.3 + y * 3.1) * Math.cos(z * 4.7 - y * 2.3) + .07 * Math.sin(x * 11.7 + z * 9.1);
+// copa feita de vários volumes, mais escura embaixo e clara em cima
+function canopy({ n, spread, flat, rise, dark, light, y0 }) {
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), w = wob(x + i, y, z - i); p.setXYZ(k, x * w, y * w, z * w); }
+    const r = i === 0 ? 1 : .55 + rnd() * .4, ang = rnd() * 6.283, d = i === 0 ? 0 : spread * (.5 + rnd() * .5);
+    g.scale(r, r * flat, r); g.translate(Math.cos(ang) * d, y0 + (i === 0 ? 0 : (rnd() - .3) * rise), Math.sin(ang) * d);
+    parts.push(g);
   }
-  bush.castShadow = true; bush.receiveShadow = true; scene.add(bush);
-  // coqueiros
-  const nP = mobile ? 140 : 260;
-  const trunkG = new THREE.CylinderGeometry(.22, .35, 1, 5); trunkG.translate(0, .5, 0);
-  const frondG = new THREE.ConeGeometry(1, .5, 7, 1, true); frondG.rotateX(Math.PI); frondG.translate(0, 0, 0);
-  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: '#8a7656', roughness: 1 }), nP);
-  const fronds = new THREE.InstancedMesh(frondG, new THREE.MeshStandardMaterial({ color: '#4c7a33', roughness: 1, side: THREE.DoubleSide, flatShading: true }), nP);
+  const m = merge(parts); m.computeVertexNormals();
+  let lo = 1e9, hi = -1e9; const p = m.attributes.position; for (let k = 0; k < p.count; k++) { lo = Math.min(lo, p.getY(k)); hi = Math.max(hi, p.getY(k)); }
+  const D0 = C(dark), L0 = C(light);
+  return paint(m, (x, y) => lerpC(D0, L0, Math.pow((y - lo) / (hi - lo), .85)));
+}
+function trunk(r0, r1, h, col) {
+  const g = new THREE.CylinderGeometry(r1, r0, h, 6, 1); g.translate(0, h / 2, 0);
+  return paint(g.toNonIndexed(), () => C(col));
+}
+const treeGeos = [
+  merge([trunk(.11, .07, .55, '#5b4a36'), canopy({ n: 6, spread: .62, flat: .82, rise: .45, dark: '#2f4a24', light: '#6f9244', y0: 1 })]),      // copa redonda
+  merge([trunk(.09, .06, .8, '#66533c'), canopy({ n: 7, spread: .95, flat: .5, rise: .2, dark: '#34502a', light: '#7c9a4a', y0: 1.05 })]),     // amendoeira (copa larga)
+  merge([trunk(.08, .05, .5, '#5b4a36'), canopy({ n: 4, spread: .35, flat: 1.35, rise: .9, dark: '#2a4221', light: '#5f8239', y0: 1.15 })]),    // alta e estreita
+];
+treeGeos.forEach(g => g.computeVertexNormals());
+const bushGeo = canopy({ n: 6, spread: 1.05, flat: .68, rise: .3, dark: '#26401f', light: '#62803c', y0: .4 });
+const treeMat = addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), .05, false);
+const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .3).lerp(new THREE.Color().setHSL(.12 + rnd() * .1, .35, .75), .25);
+
+/* ---------- restinga ---------- */
+{
+  const nB = mobile ? 900 : 1700;
+  const bush = new THREE.InstancedMesh(bushGeo, treeMat, nB);
+  for (let i = 0; i < nB; i++) {
+    const a = (rnd() - .5) * 2600, o = -Math.pow(rnd(), .8) * 62 - 3, [x, z] = AC(a, o), s = (rnd() < .15 ? 4.5 : 2.2) + rnd() * 3.2;
+    o3.position.set(x, 0, z); o3.rotation.set(0, rnd() * 6.283, 0); o3.scale.set(s * (1.1 + rnd() * .5), s * (.7 + rnd() * .4), s * (1.1 + rnd() * .5)); o3.updateMatrix();
+    bush.setMatrixAt(i, o3.matrix); bush.setColorAt(i, tint());
+  }
+  bush.castShadow = bush.receiveShadow = true; scene.add(bush);
+}
+
+/* ---------- coqueiros ---------- */
+{
+  const nP = mobile ? 150 : 280;
+  // tronco curvo com anéis
+  const tg = new THREE.CylinderGeometry(.15, .25, 1, 7, 12); tg.translate(0, .5, 0);
+  { const p = tg.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k); p.setX(k, p.getX(k) + .16 * y * y); } }
+  const trunkG = paint(tg.toNonIndexed(), (x, y) => (Math.floor(y * 26) % 2 ? C('#8b7656') : C('#9e8a68')).lerp(C('#6d5c43'), 1 - y));
+  trunkG.computeVertexNormals();
+  // folha: lâmina comprida, afinando, caindo em arco e dobrada em V
+  const fg = new THREE.PlaneGeometry(1, .26, 12, 2); fg.translate(.5, 0, 0); fg.rotateX(-Math.PI / 2);
+  { const p = fg.attributes.position; for (let k = 0; k < p.count; k++) { const u = p.getX(k), zz = p.getZ(k), tap = Math.pow(1 - u, .55) * Math.min(1, u / .07);
+      p.setZ(k, zz * tap); p.setY(k, -.62 * u * u + Math.abs(zz * tap) * .45 + .06 * u); } }
+  const frondG = paint(fg.toNonIndexed(), (x) => lerpC(C('#4d7130'), C('#93b154'), x));
+  frondG.computeVertexNormals();
+  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), nP);
+  const FPER = 11, fronds = new THREE.InstancedMesh(frondG, addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide, flatShading: true }), .09, true), nP * FPER);
+  const nuts = new THREE.InstancedMesh(new THREE.SphereGeometry(.28, 6, 5), new THREE.MeshStandardMaterial({ color: '#6b5a2a', roughness: .8 }), nP * 3);
+  const top = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YZX'), sc = new THREE.Vector3(), mtx = new THREE.Matrix4();
+  let fi = 0, ni = 0;
   for (let i = 0; i < nP; i++) {
     let x, z;
     if (i < nP * .45) { const a = (rnd() - .5) * 1500, o = -rnd() * 70 - 8; [x, z] = AC(a, o); }
     else { const s = spots[Math.floor(rnd() * spots.length)]; [x, z] = toW(s.px + (rnd() - .5) * 8, s.py + (rnd() < .5 ? -4.5 : 4.5)); }
-    const h = 9 + rnd() * 7, lean = (rnd() - .5) * .25;
-    o3.position.set(x, .4, z); o3.rotation.set(lean, rnd() * 6, lean * .6); o3.scale.set(1, h, 1); o3.updateMatrix(); trunks.setMatrixAt(i, o3.matrix);
-    const top = new THREE.Vector3(0, h, 0).applyEuler(new THREE.Euler(lean, 0, lean * .6));
-    o3.position.set(x + top.x, .4 + top.y, z + top.z); o3.rotation.set(0, rnd() * 6, 0); const fs = 3.6 + rnd() * 1.6; o3.scale.set(fs, fs, fs); o3.updateMatrix(); fronds.setMatrixAt(i, o3.matrix);
+    const h = 9 + rnd() * 8, yaw = rnd() * 6.283, tw = 1.1 + rnd() * .3;
+    o3.position.set(x, .4, z); o3.rotation.set(0, yaw, (rnd() - .5) * .12); o3.scale.set(tw, h, tw); o3.updateMatrix(); trunks.setMatrixAt(i, o3.matrix);
+    top.set(.16, 1, 0).applyMatrix4(o3.matrix);
+    for (let f = 0; f < FPER; f++) {
+      const young = f >= FPER - 3, L = (young ? 2.8 : 4.6) + rnd() * 1.8;
+      e.set(0, yaw + f * 2.39996 + rnd() * .3, young ? .85 + rnd() * .3 : .12 + rnd() * .38);
+      q.setFromEuler(e); sc.set(L, L, L); mtx.compose(top, q, sc); fronds.setMatrixAt(fi++, mtx);
+    }
+    for (let c = 0; c < 3; c++) { const an = rnd() * 6.283; mtx.makeTranslation(top.x + Math.cos(an) * .35, top.y - .35, top.z + Math.sin(an) * .35); nuts.setMatrixAt(ni++, mtx); }
   }
-  trunks.castShadow = fronds.castShadow = true; scene.add(trunks, fronds);
+  trunks.castShadow = fronds.castShadow = true; fronds.receiveShadow = true;
+  scene.add(trunks, fronds, nuts);
 }
 
-/* ---------- mata ao redor ---------- */
+/* ---------- mata ao redor e árvores dos jardins ---------- */
 {
   const outerP = R[0];
-  const nT = mobile ? 1400 : 3000;
-  const canG = new THREE.IcosahedronGeometry(1, 1);
-  const trees = new THREE.InstancedMesh(canG, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }), nT);
-  const tc = ['#3f5a2c', '#4c6a33', '#56743a', '#35502a', '#62803f'].map(c => new THREE.Color(c));
+  const nT = mobile ? 1500 : 3200;
+  const meshes = treeGeos.map(g => new THREE.InstancedMesh(g, treeMat, nT)), cnt = [0, 0, 0];
+  const put = (x, z, s, kind) => {
+    const m = meshes[kind]; if (cnt[kind] >= nT) return;
+    o3.position.set(x, 0, z); o3.rotation.set(0, rnd() * 6.283, 0); o3.scale.set(s * (.9 + rnd() * .25), s * (.85 + rnd() * .35), s * (.9 + rnd() * .25)); o3.updateMatrix();
+    m.setMatrixAt(cnt[kind], o3.matrix); m.setColorAt(cnt[kind], tint()); cnt[kind]++;
+  };
   const centers = []; for (let i = 0; i < 70; i++) centers.push([(rnd() - .5) * 3600, -260 - rnd() * 1700, 60 + rnd() * 200]);
   let k = 0, guard = 0;
   while (k < nT && guard++ < nT * 6) {
@@ -309,11 +393,15 @@ scene.add(bodies, roofs, pools);
     const a = c[0] + Math.cos(ang) * r, o = c[1] + Math.sin(ang) * r; if (o > -90) continue;
     const [x, z] = AC(a, o), px = x / M + CX, py = z / M + CY;
     if (inPoly(px, py, outerP)) continue;
-    const s = 4 + rnd() * 6;
-    o3.position.set(x, s * .55, z); o3.rotation.set(rnd(), rnd() * 6, 0); o3.scale.set(s, s * (.8 + rnd() * .5), s); o3.updateMatrix();
-    trees.setMatrixAt(k, o3.matrix); trees.setColorAt(k, tc[Math.floor(rnd() * tc.length)]); k++;
+    const kind = rnd() < .5 ? 0 : rnd() < .6 ? 1 : 2;
+    put(x, z, 6 + rnd() * 6, kind); k++;
   }
-  trees.count = k; trees.castShadow = true; trees.receiveShadow = true; scene.add(trees);
+  // árvores nos quintais
+  for (let i = 0; i < (mobile ? 90 : 180); i++) {
+    const s = spots[Math.floor(rnd() * spots.length)], [x, z] = toW(s.px + (rnd() - .5) * 7, s.py + (s.face ? -1 : 1) * (5 + rnd() * 2));
+    put(x, z, 3.6 + rnd() * 2.4, rnd() < .6 ? 1 : 0);
+  }
+  meshes.forEach((m, i) => { m.count = cnt[i]; m.castShadow = m.receiveShadow = true; scene.add(m); });
 }
 
 /* ---------- gaivotas ---------- */
@@ -432,7 +520,7 @@ function loop(now) {
   // efeito miniatura mais forte nos voos baixos, suave na vista de cima
   const tsA = THREE.MathUtils.lerp(mobile ? 2.2 : 3.4, .6, THREE.MathUtils.smoothstep(progS, .75, 1));
   tsH.uniforms.uAmt.value = tsV.uniforms.uAmt.value = tsA;
-  seaU.uTime.value = now / 1000;
+  seaU.uTime.value = now / 1000; WIND.value = now / 1000;
   // partículas sobem e somem
   const a = motesGeo.attributes.position.array;
   for (let i = 0; i < NP; i++) { a[i * 3 + 1] += dt * (3 + mseed[i] * 5); if (a[i * 3 + 1] > 45) a[i * 3 + 1] = 0; }
