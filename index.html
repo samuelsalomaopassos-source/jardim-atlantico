@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Residencial Jardim Atlântico · Lotes em Mucuri, Bahia</title>
+<meta name="description" content="89 lotes disponíveis no Residencial Jardim Atlântico, em Mucuri, extremo sul da Bahia. Veja no mapa, escolha o seu e fale com a gente.">
+<meta name="theme-color" content="#F3ECDF">
+<meta property="og:title" content="Residencial Jardim Atlântico · Mucuri, Bahia">
+<meta property="og:description" content="89 lotes disponíveis, de 456 a 1.083 m², a poucos passos do mar.">
+<meta property="og:image" content="assets/9e840cff.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@1,9..144,300;1,9..144,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#topo" aria-label="Residencial Jardim Atlântico, início">
+    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><circle class="bm-sun" cx="20" cy="22" r="7"/><path class="bm-sea" d="M3 24h34M7 29h26M12 34h16"/></svg>
+    <span><b>Jardim Atlântico</b><small>Mucuri • Bahia</small></span>
+  </a>
+  <nav class="nav-links" aria-label="Seções">
+    <a href="#voo">O lugar</a>
+    <a href="#lotes">Lotes</a>
+    <a href="#visita">Visita</a>
+  </nav>
+  <a class="btn btn-small btn-ink js-wa" data-msg="geral" href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+</header>
+
+<main id="topo">
+
+<!-- HERO: céu real de Mucuri -->
+<section class="hero tod" id="hero" aria-label="Abertura">
+  <div class="sky" id="sky"></div>
+  <div class="stars" id="stars" aria-hidden="true"></div>
+  <div class="sun" id="sun" aria-hidden="true"></div>
+  <div class="hero-photo" id="heroPhoto">
+    <img src="assets/9e840cff.webp" alt="Vista aérea de um lote livre do Jardim Atlântico, de frente para o mar" width="1600" height="1200" fetchpriority="high">
+    <div class="photo-tint"></div>
+    <div class="lights" id="heroLights" aria-hidden="true"></div>
+  </div>
+  <div class="hero-shade"></div>
+
+  <div class="hero-copy">
+    <p class="eyebrow">Relatório de disponibilidade · 25 nov 2026</p>
+    <h1>Residencial<br>Jardim Atlântico</h1>
+    <p class="hero-sub">89 lotes livres no extremo sul da Bahia, <em>onde o sol nasce sobre o mar.</em></p>
+    <div class="hero-ctas">
+      <a class="btn btn-gold" href="#lotes">Escolher meu lote</a>
+      <a class="btn btn-ghost" href="#voo">Conhecer o lugar</a>
+    </div>
+  </div>
+
+  <div class="clock" id="clock">
+    <div class="clock-row">
+      <span class="clock-dot" id="clockDot"></span>
+      <span id="clockLabel">Agora em Mucuri</span>
+      <b id="clockTime">--:--</b>
+    </div>
+    <p class="clock-sun" id="clockSun">Calculando o sol…</p>
+    <label class="clock-scrub">
+      <span>Veja em outra hora</span>
+      <input type="range" id="scrub" min="0" max="1439" step="5" aria-label="Simular hora do dia em Mucuri">
+    </label>
+    <button class="clock-reset" id="clockReset" hidden>Voltar para agora</button>
+  </div>
+
+  <a class="scroll-cue" href="#voo" aria-label="Descer"><span></span></a>
+</section>
+
+<!-- VOO -->
+<section class="voo" id="voo" aria-label="O lugar">
+  <div class="voo-stage tod">
+    <figure class="shot" data-shot="0"><img src="assets/e3c75049.webp" alt="Vista aérea do residencial com a faixa de areia de Mucuri" loading="lazy"></figure>
+    <figure class="shot" data-shot="1"><img src="assets/7546a772.webp" alt="Casas com telhado de cerâmica a poucos passos da praia" loading="lazy"></figure>
+    <figure class="shot" data-shot="2"><img src="assets/9e840cff.webp" alt="Lote livre gramado entre casas, de frente para o mar" loading="lazy"></figure>
+    <div class="photo-tint"></div>
+    <div class="voo-shade"></div>
+    <div class="voo-caps">
+      <div class="cap" data-cap="0"><span class="cap-n">01</span><h2>Onde a Bahia começa.</h2><p>Mucuri é a cidade mais ao sul do estado. Aqui o litoral baiano abre com faixa larga de areia, restinga preservada e mar aberto.</p></div>
+      <div class="cap" data-cap="1"><span class="cap-n">02</span><h2>Um bairro que já existe.</h2><p>Ruas internas prontas, casas construídas e vizinhança formada. Você não compra uma promessa, compra um endereço.</p></div>
+      <div class="cap" data-cap="2"><span class="cap-n">03</span><h2>Ainda tem espaço pra você.</h2><p>Restam 89 terrenos livres. Alguns ficam na primeira quadra, de frente pro mar.</p></div>
+    </div>
+    <div class="voo-progress" aria-hidden="true"><i></i></div>
+  </div>
+</section>
+
+<!-- NÚMEROS -->
+<section class="nums" aria-label="Disponibilidade em números">
+  <div class="num"><b data-count="89">89</b><span>lotes disponíveis</span></div>
+  <div class="num"><b data-count="60171" data-fmt="int">60.171</b><span>m² de área disponível</span></div>
+  <div class="num"><b><span data-count="456">456</span>–<span data-count="1083" data-fmt="int">1.083</span></b><span>m² por lote</span></div>
+  <div class="num"><b data-count="53">53</b><span>lotes de esquina</span></div>
+</section>
+
+<!-- MAPA -->
+<section class="lotes" id="lotes" aria-label="Mapa de lotes">
+  <div class="sec-head">
+    <p class="eyebrow">Planta viva</p>
+    <h2>Escolha o seu lote.</h2>
+    <p>Os lotes dourados estão livres. Toque em um para ver a metragem, a posição na quadra, a distância até a orla e a hora em que o sol nasce ali.</p>
+  </div>
+
+  <div class="filters" role="group" aria-label="Filtros">
+    <div class="chips" id="fPos" role="group" aria-label="Posição">
+      <button class="chip on" data-v="all">Todos</button>
+      <button class="chip" data-v="Esquina">Esquina</button>
+      <button class="chip" data-v="Meio da quadra">Meio da quadra</button>
+      <button class="chip" data-v="Cul-de-sac">Cul-de-sac</button>
+      <button class="chip" data-v="A consultar">Frente mar · Quadra U</button>
+    </div>
+    <div class="chips" id="fSize" role="group" aria-label="Tamanho">
+      <button class="chip on" data-v="all">Qualquer tamanho</button>
+      <button class="chip" data-v="0-500">até 500 m²</button>
+      <button class="chip" data-v="500-700">500 a 700 m²</button>
+      <button class="chip" data-v="700-900">700 a 900 m²</button>
+      <button class="chip" data-v="900-9999">acima de 900 m²</button>
+    </div>
+    <p class="count" id="count" aria-live="polite"></p>
+  </div>
+
+  <div class="map-shell">
+    <div class="map-wrap" id="mapWrap">
+      <svg id="map" role="img" aria-label="Planta do Residencial Jardim Atlântico com os lotes disponíveis">
+        <defs>
+          <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="3" fill="#b9a27a"/><line x1="0" y1="0" x2="0" y2="3" stroke="#8a6a28" stroke-width="1.4"/></pattern>
+          <radialGradient id="sunGlow"><stop offset="0" stop-color="#ffd58a" stop-opacity=".95"/><stop offset="1" stop-color="#ffb14a" stop-opacity="0"/></radialGradient>
+          <linearGradient id="rayGrad" x1="0" x2="1"><stop offset="0" stop-color="#e9a73b" stop-opacity=".95"/><stop offset="1" stop-color="#e9a73b" stop-opacity="0"/></linearGradient>
+        </defs>
+        <g id="rot">
+          <g id="seaLayer"></g>
+          <image id="planImg" href="assets/planta.webp" preserveAspectRatio="none"/>
+          <g id="lotsLayer"></g>
+          <g id="rayLayer"></g>
+        </g>
+        <g id="compass" aria-hidden="true"></g>
+      </svg>
+      <div class="map-tools">
+        <button id="zIn" aria-label="Aproximar">+</button>
+        <button id="zOut" aria-label="Afastar">−</button>
+        <button id="zFit" aria-label="Ver tudo">⤢</button>
+      </div>
+      <div class="map-legend">
+        <span><i class="lg-av"></i>Disponível</span>
+        <span><i class="lg-rs"></i>Reservado</span>
+        <span><i class="lg-sd"></i>Vendido</span>
+      </div>
+      <div class="tip" id="tip" role="status"></div>
+    </div>
+
+    <aside class="drawer" id="drawer" aria-live="polite">
+      <div class="drawer-empty" id="drawerEmpty">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="36" r="11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 40h48M14 47h36M22 54h20" stroke="currentColor" stroke-width="2" fill="none"/><path d="M32 12v8M14 20l5 5M50 20l-5 5" stroke="currentColor" stroke-width="2"/></svg>
+        <p>Toque em um lote dourado no mapa.</p>
+        <small>Dica: no lote escolhido aparece um raio de luz na direção em que o sol nasce amanhã.</small>
+      </div>
+      <div class="drawer-body" id="drawerBody" hidden>
+        <button class="drawer-close" id="drawerClose" aria-label="Fechar">×</button>
+        <p class="eyebrow" id="dQuadra">Quadra</p>
+        <h3 id="dTitle">Lote</h3>
+        <span class="status" id="dStatus">Disponível</span>
+        <dl class="facts">
+          <div><dt>Área</dt><dd id="dArea"></dd></div>
+          <div><dt>Posição</dt><dd id="dPos"></dd></div>
+          <div><dt>Até a orla</dt><dd id="dDist"></dd></div>
+        </dl>
+        <div class="sunrise">
+          <svg viewBox="0 0 40 24" aria-hidden="true"><path d="M2 20h36" stroke="currentColor" stroke-width="1.6"/><path d="M10 20a10 10 0 0 1 20 0" fill="currentColor" opacity=".9"/></svg>
+          <p id="dSun"></p>
+        </div>
+        <p class="price">Valor e condições: <b>sob consulta</b></p>
+        <div class="drawer-ctas">
+          <a class="btn btn-gold js-wa-lot" href="#" target="_blank" rel="noopener">Quero saber o valor</a>
+          <button class="btn btn-ghost-ink" id="dVisit">Agendar visita a este lote</button>
+        </div>
+        <p class="fine">Distância aproximada, medida na planta até a linha da orla. A área disponível não corresponde necessariamente à área edificável autorizada.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="list-head">
+    <h3>Lista de lotes</h3>
+    <label>Ordenar por
+      <select id="sort">
+        <option value="q">Quadra</option>
+        <option value="dist">Mais perto do mar</option>
+        <option value="area-desc">Maior área</option>
+        <option value="area-asc">Menor área</option>
+      </select>
+    </label>
+  </div>
+  <ul class="lot-list" id="lotList"></ul>
+</section>
+
+<!-- LUGAR -->
+<section class="lugar" id="lugar" aria-label="Localização">
+  <div class="lugar-grid">
+    <div>
+      <p class="eyebrow">01 / Localização</p>
+      <h2>Uma implantação litorânea.</h2>
+      <p>O residencial fica em Mucuri, no extremo sul da Bahia, na divisa com o Espírito Santo. A paisagem tem o mar perto, uma faixa larga de areia e vegetação costeira preservada entre as casas e a praia.</p>
+      <p>A ocupação já está estabelecida, com vias internas, casas construídas e terrenos livres. Dá pra morar o ano todo ou ter a casa de veraneio da família. A distância de cada lote até a praia depende da posição dele na planta.</p>
+      <a class="btn btn-ink" href="https://maps.app.goo.gl/SKjNV3FPVhRKzAtYA" target="_blank" rel="noopener">Abrir localização no Google Maps</a>
+    </div>
+    <div class="facts-card">
+      <div><b>195.538,30 m²</b><span>área geral do residencial</span></div>
+      <div><b>30,77%</b><span>da área ainda disponível</span></div>
+      <div><b>676,08 m²</b><span>média por lote disponível</span></div>
+      <div><b>21 quadras</b><span>de A a U, com lotes livres</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- VISITA -->
+<section class="visita" id="visita" aria-label="Agendar visita">
+  <div class="visita-card">
+    <div class="visita-copy">
+      <p class="eyebrow">Venha pisar no seu terreno</p>
+      <h2>Agende uma visita.</h2>
+      <p>Escolha o dia e o período. A gente confirma pelo WhatsApp e te encontra no residencial.</p>
+      <p class="visita-hint" id="visitHint"></p>
+    </div>
+    <form id="visitForm" novalidate>
+      <label>Seu nome<input name="nome" autocomplete="name" required maxlength="80"></label>
+      <label>WhatsApp<input name="tel" inputmode="tel" autocomplete="tel" placeholder="(73) 9 0000-0000" required maxlength="20"></label>
+      <label>Lote de interesse<select name="lote" id="visitLot"><option value="">Ainda não sei, quero ver alguns</option></select></label>
+      <div class="row2">
+        <label>Dia<input type="date" name="dia" id="visitDate" required></label>
+        <label>Período<select name="periodo"><option>Manhã</option><option>Tarde</option></select></label>
+      </div>
+      <p class="form-err" id="formErr" role="alert"></p>
+      <button class="btn btn-gold" type="submit">Confirmar pelo WhatsApp</button>
+    </form>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div>
+    <b>Residencial Jardim Atlântico</b>
+    <span>Condomínio Bahia Sul · Mucuri • Bahia</span>
+  </div>
+  <p>Dados do relatório de disponibilidade v2026.11.25. Metragens individuais de 456,00 m² a 1.083,00 m². A disponibilidade pode mudar sem aviso; confirme com a equipe de vendas.</p>
+  <button class="foot-link" id="openPanel">Área do corretor</button>
+</footer>
+
+<!-- PAINEL DO CORRETOR -->
+<div class="panel" id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+  <div class="panel-box">
+    <button class="drawer-close" id="panelClose" aria-label="Fechar">×</button>
+    <h3 id="panelTitle">Área do corretor</h3>
+    <form id="pinForm" class="pin">
+      <p>Digite o código de acesso.</p>
+      <input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Código de acesso">
+      <button class="btn btn-ink" type="submit">Entrar</button>
+      <small>Demonstração: código 2026.</small>
+    </form>
+    <div id="panelBody" hidden>
+      <p class="panel-sum" id="panelSum"></p>
+      <input class="panel-search" id="panelSearch" placeholder="Buscar lote, ex.: U-14" aria-label="Buscar lote">
+      <div class="panel-list" id="panelList"></div>
+      <div class="panel-foot">
+        <button class="btn btn-ghost-ink btn-small" id="panelReset">Restaurar relatório</button>
+        <small>Demonstração: as mudanças ficam salvas neste aparelho. Na versão final, ficam num banco de dados com login de cada corretor e aparecem pra todo mundo na hora.</small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="data.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
