@@ -142,17 +142,44 @@ function initHero() {
 
 /* ---------- NAV + VOO ---------- */
 const nav = $('#nav'), voo = $('#voo'), shots = $$('.shot'), caps = $$('.cap'), bar = $('.voo-progress i');
+const stage = $('.voo-stage'), foam = $('#foam'), foamLine = $('#foamLine'), foamBack = $('#foamBack'), lotFrame = $('#lotFrame'), lfRect = $('#lfRect'), lfW = $('#lfW'), lfH = $('#lfH'), lfTag = $('#lfTag');
 function onScroll() {
   nav.classList.toggle('solid', scrollY > hero.offsetHeight - 80);
   const total = voo.offsetHeight - innerHeight;
   const p = clamp((scrollY - voo.offsetTop) / total, 0, 1);
   const seg = (a, b) => clamp((p - a) / (b - a), 0, 1);
-  const o0 = 1 - seg(.28, .38), o1 = seg(.28, .38) * (1 - seg(.62, .72)), o2 = seg(.62, .72);
-  const z = reduced ? 0 : 1;
-  shots[0].style.cssText = `opacity:${o0};transform:scale(${1 + .28 * z * seg(0, .38)})`;
-  shots[1].style.cssText = `opacity:${o1};transform:scale(${1.2 - .2 * z * seg(.28, .72)}) translateX(${-3 * z * seg(.28, .72)}%)`;
-  shots[2].style.cssText = `opacity:${o2};transform-origin:56% 72%;transform:scale(${1 + .7 * z * seg(.62, 1)})`;
-  const ci = p < .33 ? 0 : p < .67 ? 1 : 2;
+  const W = stage.clientWidth, H = stage.clientHeight, z = reduced ? 0 : 1;
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  // 01 -> 02: a maré sobe e traz a próxima foto
+  const tw = ease(seg(.24, .42)), phase = performance.now() / 700;
+  shots[0].firstElementChild.style.transform = `scale(${1 + .28 * z * seg(0, .42)})`;
+  if (tw <= 0) { shots[1].style.clipPath = 'inset(100% 0 0 0)'; foamBack.setAttribute('d', ''); foamLine.setAttribute('d', ''); }
+  else if (tw >= 1) { shots[1].style.clipPath = 'none'; foamBack.setAttribute('d', ''); foamLine.setAttribute('d', ''); }
+  else {
+    const base = H * (1.12 - 1.3 * tw), amp = H * .045 * Math.sin(Math.PI * tw), N = 28, pts = [];
+    for (let i = 0; i <= N; i++) { const x = W * i / N, y = base + amp * Math.sin(i / N * Math.PI * 3.2 + phase) + amp * .45 * Math.sin(i / N * Math.PI * 7.5 - phase * 1.6) + (i / N - .5) * H * .12; pts.push([x, y]); }
+    shots[1].style.clipPath = `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')},${W}px ${H}px,0px ${H}px)`;
+    const d = 'M' + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L');
+    foamLine.setAttribute('d', d); foamBack.setAttribute('d', d);
+    foam.style.opacity = Math.sin(Math.PI * tw).toFixed(2);
+  }
+  shots[1].firstElementChild.style.transform = `scale(${1.2 - .2 * z * seg(.24, .62)})`;
+  // 02 -> 03: o contorno do lote é desenhado e vira janela
+  const td = seg(.56, .64), to = ease(seg(.64, .8));
+  const cx = W * .56, cy = H * .62, w0 = Math.min(W * .2, H * .2), h0 = w0 * 1.95;
+  const rw = lerp(w0, W * 1.04, to), rh = lerp(h0, H * 1.04, to), rx = lerp(cx - w0 / 2, -W * .02, to), ry = lerp(cy - h0 / 2, -H * .02, to);
+  lfRect.setAttribute('x', rx); lfRect.setAttribute('y', ry); lfRect.setAttribute('width', rw); lfRect.setAttribute('height', rh);
+  const per = 2 * (w0 + h0); lfRect.style.strokeDasharray = to > 0 ? '10 7' : `${per * td} ${per}`;
+  lfW.setAttribute('x', rx + rw / 2); lfW.setAttribute('y', ry - 10);
+  lfH.setAttribute('transform', `translate(${rx + rw + 18},${ry + rh / 2}) rotate(90)`);
+  lfTag.setAttribute('x', rx + rw / 2); lfTag.setAttribute('y', ry + rh / 2 + 7);
+  lotFrame.style.opacity = (td > 0 ? 1 : 0) * (1 - seg(.74, .8));
+  [lfW, lfH].forEach(t => t.style.opacity = clamp((td - .7) / .3, 0, 1));
+  lfTag.style.opacity = clamp((td - .85) / .15, 0, 1) * (1 - seg(.64, .7));
+  shots[2].style.clipPath = to <= 0 ? 'inset(100% 0 0 0)' : to >= 1 ? 'none' : `inset(${ry}px ${W - rx - rw}px ${H - ry - rh}px ${rx}px)`;
+  shots[2].firstElementChild.style.transformOrigin = '56% 72%';
+  shots[2].firstElementChild.style.transform = `scale(${1 + .55 * z * seg(.8, 1)})`;
+  const ci = p < .33 ? 0 : p < .7 ? 1 : 2;
   caps.forEach((c, i) => c.classList.toggle('on', i === ci));
   bar.style.width = (p * 100) + '%';
 }
@@ -432,4 +459,5 @@ addEventListener('storage', e => { if (e.key === SKEY) { STATUS = loadStatus(); 
 initHero(); initWa(); initCounters();
 buildMap(); initPanZoom(); initMapUI(); paint(); initVisit(); initPanel();
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
+(function tide() { const r = voo.getBoundingClientRect(); if (!reduced && r.top < innerHeight && r.bottom > 0) onScroll(); requestAnimationFrame(tide); })();
 })();
