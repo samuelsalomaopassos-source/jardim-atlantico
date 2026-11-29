@@ -11,7 +11,7 @@
 <meta property="og:image" content="assets/9e840cff.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@1,9..144,300;1,9..144,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
 <header class="nav" id="nav">
   <a class="brand" href="#topo" aria-label="Residencial Jardim Atlântico, início">
     <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><circle class="bm-sun" cx="20" cy="22" r="7"/><path class="bm-sea" d="M3 24h34M7 29h26M12 34h16"/></svg>
-    <span><b>Jardim Atlântico</b><small>Mucuri • Bahia</small></span>
+    <span><b>Jardim <i>Atlântico</i></b><small>Mucuri • Bahia</small></span>
   </a>
   <nav class="nav-links" aria-label="Seções">
     <a href="#voo">O lugar</a>
@@ -43,27 +43,37 @@
   </div>
   <div class="hero-shade"></div>
 
+  <div class="horizon" id="horizon" aria-hidden="true">
+    <span>18°05′ S · 39°33′ O</span>
+    <span>Oceano Atlântico</span>
+  </div>
+
   <div class="hero-copy">
-    <p class="eyebrow">Relatório de disponibilidade · 25 nov 2026</p>
-    <h1>Residencial<br>Jardim Atlântico</h1>
-    <p class="hero-sub">89 lotes livres no extremo sul da Bahia, <em>onde o sol nasce sobre o mar.</em></p>
+    <p class="hero-kicker"><span class="kick-line"></span>Residencial em Mucuri, Bahia</p>
+    <h1><span class="h1-a">Jardim</span><span class="h1-b">Atlântico</span></h1>
+    <p class="hero-sub">89 lotes livres no extremo sul da Bahia, onde o sol nasce sobre o mar.</p>
     <div class="hero-ctas">
-      <a class="btn btn-gold" href="#lotes">Escolher meu lote</a>
-      <a class="btn btn-ghost" href="#voo">Conhecer o lugar</a>
+      <a class="cta" href="#lotes"><span>Escolher meu lote</span><i class="cta-sun" aria-hidden="true"></i></a>
+      <a class="cta-link" href="#voo">Conhecer o lugar</a>
     </div>
   </div>
 
-  <div class="clock" id="clock">
-    <div class="clock-row">
+  <div class="solar" id="clock">
+    <div class="solar-top">
       <span class="clock-dot" id="clockDot"></span>
       <span id="clockLabel">Agora em Mucuri</span>
       <b id="clockTime">--:--</b>
     </div>
+    <svg class="solar-arc" id="solarArc" viewBox="0 0 280 100" role="slider" tabindex="0" aria-label="Arraste o sol para ver o residencial em outra hora" aria-valuemin="0" aria-valuemax="1439">
+      <defs><clipPath id="above"><rect x="0" y="0" width="280" height="62"/></clipPath><clipPath id="below"><rect x="0" y="62" width="280" height="40"/></clipPath></defs>
+      <path id="arcBelow" class="arc-below" clip-path="url(#below)"/>
+      <path id="arcAbove" class="arc-above" clip-path="url(#above)"/>
+      <line x1="0" y1="62" x2="280" y2="62" class="arc-horizon"/>
+      <text id="tRise" class="arc-t" y="78"></text><text id="tSet" class="arc-t" y="78"></text>
+      <g id="arcSun"><circle r="11" class="arc-glow"/><circle r="5" class="arc-dot"/></g>
+    </svg>
     <p class="clock-sun" id="clockSun">Calculando o sol…</p>
-    <label class="clock-scrub">
-      <span>Veja em outra hora</span>
-      <input type="range" id="scrub" min="0" max="1439" step="5" aria-label="Simular hora do dia em Mucuri">
-    </label>
+    <input type="range" id="scrub" class="sr-only" min="0" max="1439" step="5" aria-label="Simular hora do dia em Mucuri">
     <button class="clock-reset" id="clockReset" hidden>Voltar para agora</button>
   </div>
 

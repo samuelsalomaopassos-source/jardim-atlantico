@@ -90,6 +90,8 @@ function layoutHero() {
   const imgW = Math.max(W, (H - top) * 4 / 3), imgH = imgW * .75;
   heroPhoto.style.cssText = `top:${top}px;width:${imgW}px;height:${imgH}px`;
   heroGeom = { top, imgW, imgH, horizon: top + imgH * .058, left: (W - imgW) / 2 };
+  $('#horizon').style.top = heroGeom.horizon + 'px';
+  drawArc();
 }
 function applyLight(date) {
   const pos = Sun.position(date, CONFIG.lat, CONFIG.lng);
@@ -111,6 +113,33 @@ function applyLight(date) {
   sky.style.background = `radial-gradient(60% 40% at ${glowX}% ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, rgba(255,190,110,${glowA.toFixed(2)}), transparent 70%), linear-gradient(180deg, ${rgb(L.top)} 0%, ${rgb(L.hor)} ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, ${rgb(L.hor)} 100%)`;
   return pos;
 }
+
+/* ---------- CURVA DO SOL ---------- */
+const ARC = { W: 280, HZ: 62, K: 0.62 };
+const arcY = alt => ARC.HZ - Math.sin(alt * Math.PI / 180) * 54;
+const arcX = min => min / 1440 * ARC.W;
+function drawArc() {
+  let d = '';
+  for (let m = 0; m <= 1440; m += 15) { const a = Sun.position(bahiaDate(m), CONFIG.lat, CONFIG.lng).altitude; d += (m ? ' L' : 'M') + arcX(m).toFixed(1) + ',' + arcY(a).toFixed(1); }
+  $('#arcAbove').setAttribute('d', d); $('#arcBelow').setAttribute('d', d);
+  const t = Sun.times(bahiaDate(720), CONFIG.lat, CONFIG.lng), mins = dt => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(dt).split(':'); return +p[0] * 60 + +p[1]; };
+  const r = $('#tRise'), s = $('#tSet');
+  r.setAttribute('x', arcX(mins(t.sunrise))); r.textContent = '↑ ' + fmtHM(t.sunrise);
+  s.setAttribute('x', arcX(mins(t.sunset))); s.textContent = fmtHM(t.sunset) + ' ↓';
+}
+function placeArcSun(min, alt) {
+  $('#arcSun').setAttribute('transform', `translate(${arcX(min).toFixed(1)},${arcY(alt).toFixed(1)})`);
+  $('#solarArc').setAttribute('aria-valuenow', Math.round(min));
+  $('#solarArc').setAttribute('aria-valuetext', String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(Math.round(min % 60)).padStart(2, '0'));
+}
+function initArc() {
+  const el = $('#solarArc'); let dragging = false;
+  const setFrom = e => { const r = el.getBoundingClientRect(); simMinutes = Math.round(clamp((e.clientX - r.left) / r.width, 0, .9999) * 1440 / 5) * 5; updateClock(); };
+  el.addEventListener('pointerdown', e => { dragging = true; el.setPointerCapture(e.pointerId); setFrom(e); });
+  el.addEventListener('pointermove', e => { if (dragging) setFrom(e); });
+  el.addEventListener('pointerup', () => dragging = false); el.addEventListener('pointercancel', () => dragging = false);
+  el.addEventListener('keydown', e => { const cur = simMinutes ?? bahiaToday().min; if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); simMinutes = (cur + (e.key === 'ArrowRight' ? 15 : -15) + 1440) % 1440; updateClock(); } });
+}
 function updateClock() {
   const live = simMinutes === null;
   const date = live ? new Date() : bahiaDate(simMinutes);
@@ -126,14 +155,16 @@ function updateClock() {
   else if (pos.altitude > -1) msg = `Fim de tarde, a luz mais dourada do dia. Pôr do sol às ${fmtHM(t.sunset)}.`;
   else { const n = nextSunrise(date); msg = `As luzes das casas já acenderam. O sol nasce ${n.label} às ${fmtHM(n.when)}, bem na frente do residencial.`; }
   $('#clockSun').textContent = msg;
-  if (live) $('#scrub').value = bahiaToday().min;
+  const curMin = live ? bahiaToday().min : simMinutes;
+  placeArcSun(curMin, pos.altitude);
+  if (live) $('#scrub').value = curMin;
 }
 function initHero() {
   const L = $('#heroLights');
   [[6, 80], [12, 73], [19, 77], [27, 83], [16, 88], [33, 72], [3, 90], [24, 69], [68, 76], [75, 81], [82, 74], [89, 79], [94, 72], [79, 89], [91, 88], [86, 84], [97, 82], [62, 84]].forEach(([x, y], i) => {
     const s = document.createElement('i'); s.style.left = x + '%'; s.style.top = y + '%'; s.style.animationDelay = (i * .37) + 's'; L.appendChild(s);
   });
-  layoutHero(); updateClock();
+  initArc(); layoutHero(); updateClock();
   setInterval(() => { if (simMinutes === null) updateClock(); }, 30000);
   $('#scrub').addEventListener('input', e => { simMinutes = +e.target.value; updateClock(); });
   $('#clockReset').addEventListener('click', () => { simMinutes = null; updateClock(); });
