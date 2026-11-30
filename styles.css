@@ -348,3 +348,53 @@ html.lenis{scroll-behavior:auto}
   .mq-note{left:1.2rem;right:1.2rem;text-align:left;bottom:.8rem;max-width:none}
   .mq-bar{bottom:auto;top:84px}
 }
+
+/* VOO: quadro, marcações, HUD e letreiro */
+.shot .frame{position:absolute;left:50%;top:50%;width:max(100%,calc(100svh * 4 / 3));height:max(100%,calc(100vw * 3 / 4));translate:-50% -50%;will-change:transform}
+.shot .frame img{width:100%;height:100%;object-fit:cover}
+.pins{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;width:0;height:0}
+.pin-dot{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 0 0 rgba(255,255,255,.7);transform:scale(0);transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+.pin.on .pin-dot{transform:scale(1);animation:pinp 2.2s 0.5s infinite}
+@keyframes pinp{0%{box-shadow:0 0 0 0 rgba(255,255,255,.6)}100%{box-shadow:0 0 0 18px rgba(255,255,255,0)}}
+.pin-line{position:absolute;left:0;bottom:0;width:1px;height:64px;background:linear-gradient(0deg,#fff,rgba(255,255,255,.4));transform-origin:bottom;transform:scaleY(0);transition:transform .55s .12s cubic-bezier(.2,.8,.2,1)}
+.pin.on .pin-line{transform:scaleY(1)}
+.pin b{position:absolute;bottom:64px;left:0;white-space:nowrap;font-weight:600;font-size:.8rem;color:var(--ink);background:#F6EEDD;padding:.38em .8em;border-radius:999px;box-shadow:0 10px 24px -10px rgba(0,0,0,.6);clip-path:inset(0 100% 0 0 round 999px);transition:clip-path .6s .45s cubic-bezier(.2,.8,.2,1)}
+.pin-l b{left:auto;right:0;clip-path:inset(0 0 0 100% round 999px)}
+.pin.on b{clip-path:inset(0 0 0 0 round 999px)}
+.pin:not(.on) .pin-dot,.pin:not(.on) .pin-line,.pin:not(.on) b{transition-delay:0s}
+.voo-giant{position:absolute;left:0;right:0;bottom:-2vw;pointer-events:none;overflow:hidden;mix-blend-mode:overlay;opacity:.75}
+.voo-giant span{display:block;white-space:nowrap;font-family:var(--fs);font-style:italic;font-size:22vw;line-height:1;color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.75);will-change:transform}
+.hud{position:absolute;right:clamp(1rem,3vw,2.2rem);top:50%;translate:0 -50%;width:120px;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.78);font-weight:600}
+.hud-row{display:flex;align-items:baseline;gap:.35rem}
+.hud-row span{flex:1}
+.hud-row b{font-family:var(--fs);font-weight:400;font-size:1.7rem;letter-spacing:0;color:#fff;font-variant-numeric:tabular-nums;text-transform:none}
+.hud-row small{font-size:.7rem}
+.hud-tape{position:relative;height:150px;margin:.7rem 0;overflow:hidden;border-right:1px solid rgba(255,255,255,.35);-webkit-mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent);mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent)}
+.hud-ticks{position:absolute;right:0;left:0;top:0;will-change:transform}
+.hud-ticks i{display:block;height:10px;border-top:1px solid rgba(255,255,255,.5);margin-left:auto;width:12px}
+.hud-ticks i:nth-child(5n+1){width:26px;border-color:rgba(255,255,255,.9)}
+.hud-mark{position:absolute;right:0;top:50%;width:46px;height:1.5px;background:var(--gold-3);box-shadow:0 0 8px var(--gold-3)}
+.voo-steps{position:absolute;left:clamp(1.2rem,5vw,4.5rem);bottom:3rem;display:flex;gap:1.4rem;list-style:none;padding:0;font-size:.74rem;font-weight:600;color:rgba(255,255,255,.45)}
+.voo-steps li{transition:color .4s}
+.voo-steps li.on{color:#fff}
+.voo-progress{bottom:2.2rem;width:min(330px,60vw)}
+/* títulos palavra por palavra */
+.cap h2 .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin-bottom:-.08em}
+.cap h2 .w>span{display:inline-block;transform:translateY(110%) rotate(4deg);transform-origin:left bottom;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.cap.on h2 .w>span{transform:none}
+.cap.out h2 .w>span{transform:translateY(-110%) rotate(-3deg);transition-duration:.6s}
+.cap p,.cap .cap-n{opacity:0;transform:translateY(18px);transition:opacity .7s,transform .9s cubic-bezier(.2,.8,.2,1)}
+.cap.on p{opacity:1;transform:none;transition-delay:.35s}
+.cap.on .cap-n{opacity:1;transform:none}
+.cap.out p,.cap.out .cap-n{transform:translateY(-14px);transition-delay:0s}
+.cap{opacity:1!important;transition:none}
+.cap:not(.on):not(.out) h2 .w>span{transition-duration:0s}
+@media (max-width:680px){
+  .hud{top:84px;translate:none;width:96px}
+  .hud-tape{height:70px}
+  .pin b{font-size:.68rem;bottom:44px}
+  .pin-line{height:44px}
+  .voo-steps{bottom:auto;top:84px;flex-direction:column;gap:.3rem}
+  .voo-giant span{font-size:34vw}
+}

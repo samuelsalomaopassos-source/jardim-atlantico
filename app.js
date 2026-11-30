@@ -184,6 +184,7 @@ if (window.Lenis && !reduced) {
 
 /* ---------- NAV + VOO ---------- */
 const nav = $('#nav'), voo = $('#voo'), shots = $$('.shot'), caps = $$('.cap'), bar = $('.voo-progress i');
+const steps = $$('.voo-steps li'), pins0 = $$('[data-shot="0"] .pin'), pins1 = $$('[data-shot="1"] .pin'), hudAlt = $('#hudAlt'), hudHdg = $('#hudHdg'), hudTicks = $('#hudTicks'), giant = $('.voo-giant span');
 const stage = $('.voo-stage'), foam = $('#foam'), foamLine = $('#foamLine'), foamBack = $('#foamBack'), lotFrame = $('#lotFrame'), lfRect = $('#lfRect'), lfW = $('#lfW'), lfH = $('#lfH'), lfTag = $('#lfTag');
 function onScroll() {
   nav.classList.toggle('solid', scrollY > hero.offsetHeight - 80);
@@ -194,7 +195,7 @@ function onScroll() {
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   // 01 -> 02: a maré sobe e traz a próxima foto
   const tw = ease(seg(.24, .42)), phase = performance.now() / 700;
-  shots[0].firstElementChild.style.transform = `scale(${1 + .28 * z * seg(0, .42)})`;
+  { const k = seg(0, .42); shots[0].firstElementChild.style.transform = `scale(${1.06 + .3 * z * k}) rotate(${(-2.2 + 3.4 * k) * z}deg) translate(${-2.5 * k * z}%, ${1.5 * k * z}%)`; }
   if (tw <= 0) { shots[1].style.clipPath = 'inset(100% 0 0 0)'; foamBack.setAttribute('d', ''); foamLine.setAttribute('d', ''); }
   else if (tw >= 1) { shots[1].style.clipPath = 'none'; foamBack.setAttribute('d', ''); foamLine.setAttribute('d', ''); }
   else {
@@ -205,7 +206,7 @@ function onScroll() {
     foamLine.setAttribute('d', d); foamBack.setAttribute('d', d);
     foam.style.opacity = Math.sin(Math.PI * tw).toFixed(2);
   }
-  shots[1].firstElementChild.style.transform = `scale(${1.2 - .2 * z * seg(.24, .62)})`;
+  { const k = seg(.24, .62); shots[1].firstElementChild.style.transform = `scale(${1.22 - .16 * z * k}) rotate(${(2 - 3 * k) * z}deg) translate(${3 * k * z}%, 0)`; }
   // 02 -> 03: o contorno do lote é desenhado e vira janela
   const td = seg(.56, .64), to = ease(seg(.64, .8));
   const cx = W * .56, cy = H * .62, w0 = Math.min(W * .2, H * .2), h0 = w0 * 1.95;
@@ -222,7 +223,24 @@ function onScroll() {
   shots[2].firstElementChild.style.transformOrigin = '56% 72%';
   shots[2].firstElementChild.style.transform = `scale(${1 + .55 * z * seg(.8, 1)})`;
   const ci = p < .33 ? 0 : p < .7 ? 1 : 2;
-  caps.forEach((c, i) => c.classList.toggle('on', i === ci));
+  caps.forEach((c, i) => { c.classList.toggle('on', i === ci); c.classList.toggle('out', i < ci); });
+  steps.forEach((s, i) => s.classList.toggle('on', i === ci));
+  // marcações aparecem em sequência dentro de cada capítulo
+  const VW = innerWidth, VH = innerHeight;
+  const pinOn = (el, want) => {
+    if (want) { const r = el.getBoundingClientRect(); // só mostra se o ponto está na tela; a etiqueta vai pro lado que cabe
+      if (r.left < 16 || r.left > VW - 16 || r.top < 130 || r.top > VH - 40) want = false;
+      else el.classList.toggle('pin-l', r.left > VW * .55); }
+    el.classList.toggle('on', want);
+  };
+  pins0.forEach((el, i) => pinOn(el, p > .03 + i * .045 && p < .3));
+  pins1.forEach((el, i) => pinOn(el, p > .42 + i * .03 && p < .58));
+  // painel de voo: o drone desce e vira em direção ao lote
+  const alt = Math.round(lerp(180, 18, p)), hdg = Math.round((340 + 55 * p) % 360);
+  if (hudAlt.textContent != alt) hudAlt.textContent = alt;
+  if (hudHdg.textContent != String(hdg).padStart(3, '0')) hudHdg.textContent = String(hdg).padStart(3, '0');
+  hudTicks.style.transform = `translateY(${-((180 - alt) * 2.2) % 100 - 25}px)`;
+  giant.style.transform = `translateX(${-p * 55}%)`;
   bar.style.width = (p * 100) + '%';
 }
 
@@ -500,6 +518,10 @@ addEventListener('storage', e => { if (e.key === SKEY) { STATUS = loadStatus(); 
 /* ---------- INIT ---------- */
 initHero(); initWa(); initCounters();
 buildMap(); initPanZoom(); initMapUI(); paint(); initVisit(); initPanel();
+caps.forEach(c => { const h = c.querySelector('h2'); const words = h.textContent.split(' ');
+  h.setAttribute('aria-label', h.textContent); h.textContent = '';
+  words.forEach((w, i) => { const o = document.createElement('span'); o.className = 'w'; o.setAttribute('aria-hidden', 'true'); const s = document.createElement('span'); s.textContent = w; s.style.transitionDelay = (i * .07) + 's'; o.appendChild(s); h.appendChild(o); if (i < words.length - 1) h.appendChild(document.createTextNode(' ')); }); });
+for (let i = 0; i < 40; i++) hudTicks.appendChild(document.createElement('i'));
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
 (function tide() { const r = voo.getBoundingClientRect(); if (!reduced && r.top < innerHeight && r.bottom > 0) onScroll(); requestAnimationFrame(tide); })();
 })();
