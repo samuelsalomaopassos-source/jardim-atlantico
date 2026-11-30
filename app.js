@@ -403,22 +403,47 @@ function paint() {
   $('#count').textContent = `${nShown} ${nShown === 1 ? 'lote' : 'lotes'} no filtro · ${nAv} disponíveis`;
   renderList();
 }
+const POS_SHORT = { 'Esquina': 'Esquina', 'Meio da quadra': 'Meio', 'Cul-de-sac': 'Cul-de-sac', 'A consultar': 'Frente mar' };
+function lotRow(L, withQ) {
+  const s = st(L.id), b = document.createElement('button');
+  b.className = 'lrow' + (s !== 'av' ? ' is-' + s : '') + (selected === L.id ? ' is-sel' : '');
+  b.type = 'button';
+  b.setAttribute('aria-label', `Quadra ${L.q}, lote ${L.l}, ${nf.format(L.a)} metros quadrados, ${ST_LABEL[s]}`);
+  const pos = L.q === 'U' ? 'Frente mar' : POS_SHORT[L.pos] || L.pos;
+  b.innerHTML = '<span class="l-n"></span><span class="l-a"></span><span class="l-p"></span><span class="l-d"></span><i class="l-s"></i>';
+  b.children[0].textContent = withQ ? L.id : String(L.l).padStart(2, '0');
+  b.children[1].innerHTML = ''; b.children[1].append(nf.format(L.a), Object.assign(document.createElement('small'), { textContent: ' m²' }));
+  b.children[2].textContent = pos; b.children[2].dataset.p = pos;
+  b.children[3].textContent = `${L.dist} m`;
+  b.children[4].title = ST_LABEL[s];
+  b.onclick = () => { select(L.id, true); if (innerWidth > 680) $('#mapWrap').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); };
+  return b;
+}
 function renderList() {
   const sort = $('#sort').value, list = LOTS.filter(matches).slice();
   const cmp = { q: (a, b) => a.q.localeCompare(b.q) || a.l - b.l, dist: (a, b) => a.dist - b.dist || b.a - a.a, 'area-desc': (a, b) => b.a - a.a, 'area-asc': (a, b) => a.a - b.a }[sort];
   list.sort(cmp);
-  const ul = $('#lotList'); ul.textContent = '';
-  list.forEach(L => {
-    const s = st(L.id), li = document.createElement('li'), b = document.createElement('button');
-    b.className = s === 'res' ? 'is-res' : s === 'sold' ? 'is-sold' : '';
-    b.innerHTML = '<b></b><span></span><span></span><em class="tag"></em>';
-    b.children[0].textContent = `Quadra ${L.q} · Lote ${L.l}`;
-    b.children[1].textContent = `${nf.format(L.a)} m² · ${L.q === 'U' ? 'Frente mar' : L.pos}`;
-    b.children[2].textContent = `≈ ${L.dist} m até a orla`;
-    b.children[3].textContent = ST_LABEL[s];
-    b.onclick = () => { select(L.id, true); if (innerWidth > 680) $('#mapWrap').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); };
-    li.appendChild(b); ul.appendChild(li);
-  });
+  const box = $('#lotList'); box.textContent = ''; box.className = 'lot-list ' + (sort === 'q' ? 'by-q' : 'flat');
+  $('#listCount').textContent = list.length ? `${list.length} ${list.length === 1 ? 'lote' : 'lotes'}` : '';
+  if (!list.length) { const p = document.createElement('p'); p.className = 'l-empty'; p.textContent = 'Nenhum lote com esses filtros. Tente outro tamanho ou posição.'; box.appendChild(p); return; }
+  const head = () => { const h = document.createElement('div'); h.className = 'lhead'; h.innerHTML = '<span>Lote</span><span>Área</span><span>Posição</span><span>Orla</span><span></span>'; return h; };
+  if (sort === 'q') {
+    const groups = {}; list.forEach(L => (groups[L.q] = groups[L.q] || []).push(L));
+    Object.keys(groups).forEach(q => {
+      const g = groups[q], card = document.createElement('section'); card.className = 'qcard' + (q === 'U' ? ' is-sea' : '');
+      const min = Math.min(...g.map(L => L.a)), max = Math.max(...g.map(L => L.a)), av = g.filter(L => st(L.id) === 'av').length;
+      card.innerHTML = '<header><b></b><div><span></span><small></small></div></header>';
+      card.querySelector('b').textContent = q;
+      card.querySelector('header span').textContent = q === 'U' ? 'Quadra U · frente mar' : `Quadra ${q}`;
+      card.querySelector('header small').textContent = `${g.length} ${g.length === 1 ? 'lote' : 'lotes'} · ${min === max ? nf.format(min) : ni.format(Math.round(min)) + '–' + ni.format(Math.round(max))} m²${av < g.length ? ` · ${av} disponíveis` : ''}`;
+      card.appendChild(head());
+      g.forEach(L => card.appendChild(lotRow(L, false)));
+      box.appendChild(card);
+    });
+  } else {
+    const card = document.createElement('section'); card.className = 'qcard wide';
+    card.appendChild(head()); list.forEach(L => card.appendChild(lotRow(L, true))); box.appendChild(card);
+  }
 }
 function drawRay(id) {
   rayLayer.textContent = '';

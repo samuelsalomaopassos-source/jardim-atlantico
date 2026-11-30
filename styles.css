@@ -190,14 +190,6 @@ h2{font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:.98}
 .list-head h3{font-size:1.4rem}
 .list-head label{font-size:.85rem;color:var(--ink-2);display:flex;gap:.5rem;align-items:center}
 .list-head select{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:.45em .7em}
-.lot-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.5rem}
-.lot-list button{width:100%;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:.75rem .85rem;cursor:pointer;transition:border-color .2s,transform .2s}
-.lot-list button:hover{border-color:var(--gold-2);transform:translateY(-2px)}
-.lot-list b{display:block;font-size:1rem}
-.lot-list span{display:block;font-size:.8rem;color:var(--mute)}
-.lot-list .tag{display:inline-block;margin-top:.3rem;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--gold)}
-.lot-list .is-res .tag{color:#a5650a}
-.lot-list .is-sold{opacity:.55}
 
 /* LUGAR */
 .lugar{background:var(--ink);color:var(--cream);padding:clamp(3.5rem,8vw,6.5rem) clamp(1rem,3vw,2.2rem)}
@@ -402,3 +394,38 @@ html.lenis{scroll-behavior:auto}
   .voo-steps{top:auto;bottom:56px;flex-direction:row}
 }
 @media (prefers-reduced-motion:reduce){.film{transform:none!important}}
+
+/* LISTA DE LOTES por quadra */
+.list-head h3 span{font-family:var(--ff);font-size:.85rem;font-weight:600;color:var(--gold);margin-left:.5rem}
+.lot-list.by-q{columns:4 290px;column-gap:1rem}
+.lot-list.flat{columns:1}
+.qcard{break-inside:avoid;margin:0 0 1rem;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:1rem 1rem .6rem;display:block}
+.qcard.wide{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));column-gap:2rem;padding:1rem 1.2rem}
+.qcard.wide .lhead{grid-column:1/-1}
+.qcard header{display:flex;align-items:center;gap:.8rem;padding-bottom:.75rem;margin-bottom:.35rem;border-bottom:1px solid var(--line)}
+.qcard header b{font-family:var(--fs);font-weight:400;font-size:2.4rem;line-height:1;width:2.6rem;height:2.6rem;display:grid;place-items:center;border-radius:12px;background:var(--cream);color:var(--gold)}
+.qcard.is-sea header b{background:#DCEAE6;color:var(--sea)}
+.qcard header span{display:block;font-weight:700;font-size:.95rem}
+.qcard header small{display:block;color:var(--mute);font-size:.78rem}
+.lhead,.lrow{display:grid;grid-template-columns:3.6rem 1fr 5.6rem 3.6rem 10px;align-items:center;gap:.5rem}
+.qcard.wide .lhead,.qcard.wide .lrow{grid-template-columns:4rem 1fr 5.6rem 3.8rem 10px}
+.lhead{font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:700;padding:.35rem .5rem}
+.lhead span:nth-child(2),.lhead span:nth-child(4){text-align:right}
+.lrow{width:100%;border:0;background:transparent;border-radius:10px;padding:.5rem .5rem;text-align:left;cursor:pointer;font-variant-numeric:tabular-nums;transition:background .2s}
+.lrow+.lrow{box-shadow:0 -1px 0 var(--line)}
+.lrow:hover{background:var(--cream)}
+.lrow.is-sel{background:#F7E8C6}
+.l-n{font-weight:800;font-size:.95rem}
+.l-a{text-align:right;font-weight:600;white-space:nowrap}
+.l-a small{color:var(--mute);font-weight:500}
+.l-p{justify-self:start;font-size:.7rem;font-weight:700;padding:.2em .6em;border-radius:999px;background:var(--cream);color:var(--ink-2);white-space:nowrap}
+.l-p[data-p="Esquina"]{background:#F3E6C9;color:#7a5a17}
+.l-p[data-p="Frente mar"]{background:#DCEAE6;color:#245c58}
+.l-p[data-p="Cul-de-sac"]{background:#E7E3F0;color:#4d4470}
+.l-d{text-align:right;color:var(--ink-2);font-size:.85rem}
+.l-s{width:9px;height:9px;border-radius:50%;background:#59a36b}
+.is-res .l-s{background:var(--res)}
+.is-sold{opacity:.5}
+.is-sold .l-s{background:var(--sold)}
+.l-empty{padding:2rem;text-align:center;color:var(--mute)}
+@media (max-width:680px){.lot-list.by-q{columns:1}.qcard.wide{padding:.8rem .6rem}.l-p{font-size:.64rem}.lhead,.lrow,.qcard.wide .lhead,.qcard.wide .lrow{grid-template-columns:3.4rem 1fr 5.2rem 3.4rem 9px}}
