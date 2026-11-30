@@ -182,67 +182,66 @@ if (window.Lenis && !reduced) {
   document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; const id = a.getAttribute('href'); if (id.length < 2) return; const el = document.querySelector(id); if (!el) return; e.preventDefault(); lenis.scrollTo(el, { offset: id === '#lotes' ? -70 : 0, duration: 1.6 }); });
 }
 
-/* ---------- NAV + VOO ---------- */
-const nav = $('#nav'), voo = $('#voo'), shots = $$('.shot'), caps = $$('.cap'), bar = $('.voo-progress i');
-const steps = $$('.voo-steps li'), pins0 = $$('[data-shot="0"] .pin'), pins1 = $$('[data-shot="1"] .pin'), hudAlt = $('#hudAlt'), hudHdg = $('#hudHdg'), hudTicks = $('#hudTicks'), giant = $('.voo-giant span');
-const stage = $('.voo-stage'), foam = $('#foam'), foamLine = $('#foamLine'), foamBack = $('#foamBack'), lotFrame = $('#lotFrame'), lfRect = $('#lfRect'), lfW = $('#lfW'), lfH = $('#lfH'), lfTag = $('#lfTag');
+/* ---------- NAV + VOO (rolo de filme horizontal) ---------- */
+const nav = $('#nav'), voo = $('#voo'), film = $('#film'), panels = $$('.reel'), frames = panels.map(p => p.querySelector('.frame')), caps = $$('.cap'), bar = $('.voo-progress i');
+const steps = $$('.voo-steps li'), hudAlt = $('#hudAlt'), hudHdg = $('#hudHdg'), hudTicks = $('#hudTicks');
+$$('.reel .pin').forEach(el => el.style.setProperty('--k', el.dataset.k || 0));
+let filmGeo = null, vel = 0, lastY = scrollY, lastT = performance.now(), skewRAF = 0, active = -1;
+function measureFilm() {
+  const cs = getComputedStyle(film), pad = parseFloat(cs.paddingLeft), gap = parseFloat(cs.columnGap || cs.gap) || 0, pw = panels[0].offsetWidth;
+  filmGeo = { pad, gap, pw, total: film.scrollWidth - innerWidth };
+}
+function filmFrame(p) {
+  const g = filmGeo, x = -p * g.total, skew = reduced ? 0 : clamp(vel * .012, -5, 5);
+  film.style.transform = `translate3d(${x.toFixed(1)}px,0,0) skewX(${(-skew).toFixed(2)}deg)`;
+  let best = 0, bestD = 1e9;
+  panels.forEach((pn, i) => {
+    const center = g.pad + i * (g.pw + g.gap) + g.pw / 2 + x, off = (center - innerWidth / 2) / innerWidth; // -1..1
+    if (Math.abs(off) < bestD) { bestD = Math.abs(off); best = i; }
+    if (!reduced && Math.abs(off) < 1.3) frames[i].style.transform = `translate3d(${(-off * 9).toFixed(2)}%,0,0) scale(${(1.04 + Math.abs(vel) * .00025).toFixed(3)})`;
+  });
+  if (bestD > .22) best = -1;
+  if (best !== active) {
+    active = best;
+    panels.forEach((pn, i) => pn.classList.toggle('on', i === best));
+    steps.forEach((s, i) => s.classList.toggle('on', i === best));
+    if (best >= 0) placePins(panels[best]);
+  }
+}
+function placePins(pn) { // decide o lado de cada etiqueta e esconde pontos fora da tela (uma vez por quadro ativo)
+  const W = innerWidth, H = innerHeight, x = -(scrollY - voo.offsetTop) / (voo.offsetHeight - H) * filmGeo.total;
+  pn.querySelectorAll('.pin').forEach(el => {
+    const r = el.getBoundingClientRect(), left = r.left, top = r.top;
+    const ok = top > 120 && top < H - 60 && left > 20 && left < W - 20;
+    el.style.visibility = ok ? '' : 'hidden';
+    el.classList.toggle('pin-l', left > W * .58);
+    el.classList.add('on');
+  });
+  panels.forEach(o => { if (o !== pn) o.querySelectorAll('.pin').forEach(el => el.classList.remove('on')); });
+}
 function onScroll() {
   nav.classList.toggle('solid', scrollY > hero.offsetHeight - 80);
-  const total = voo.offsetHeight - innerHeight;
-  const p = clamp((scrollY - voo.offsetTop) / total, 0, 1);
-  const seg = (a, b) => clamp((p - a) / (b - a), 0, 1);
-  const W = stage.clientWidth, H = stage.clientHeight, z = reduced ? 0 : 1;
-  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  // 01 -> 02: a maré sobe e traz a próxima foto
-  const tw = ease(seg(.24, .42)), phase = performance.now() / 700;
-  { const k = seg(0, .42); shots[0].firstElementChild.style.transform = `scale(${1.06 + .3 * z * k}) rotate(${(-2.2 + 3.4 * k) * z}deg) translate(${-2.5 * k * z}%, ${1.5 * k * z}%)`; }
-  if (tw <= 0) { shots[1].style.clipPath = 'inset(100% 0 0 0)'; foamBack.setAttribute('d', ''); foamLine.setAttribute('d', ''); }
-  else if (tw >= 1) { shots[1].style.clipPath = 'none'; foamBack.setAttribute('d', ''); foamLine.setAttribute('d', ''); }
-  else {
-    const base = H * (1.12 - 1.3 * tw), amp = H * .045 * Math.sin(Math.PI * tw), N = 28, pts = [];
-    for (let i = 0; i <= N; i++) { const x = W * i / N, y = base + amp * Math.sin(i / N * Math.PI * 3.2 + phase) + amp * .45 * Math.sin(i / N * Math.PI * 7.5 - phase * 1.6) + (i / N - .5) * H * .12; pts.push([x, y]); }
-    shots[1].style.clipPath = `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')},${W}px ${H}px,0px ${H}px)`;
-    const d = 'M' + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L');
-    foamLine.setAttribute('d', d); foamBack.setAttribute('d', d);
-    foam.style.opacity = Math.sin(Math.PI * tw).toFixed(2);
-  }
-  { const k = seg(.24, .62); shots[1].firstElementChild.style.transform = `scale(${1.22 - .16 * z * k}) rotate(${(2 - 3 * k) * z}deg) translate(${3 * k * z}%, 0)`; }
-  // 02 -> 03: o contorno do lote é desenhado e vira janela
-  const td = seg(.56, .64), to = ease(seg(.64, .8));
-  const cx = W * .56, cy = H * .62, w0 = Math.min(W * .2, H * .2), h0 = w0 * 1.95;
-  const rw = lerp(w0, W * 1.04, to), rh = lerp(h0, H * 1.04, to), rx = lerp(cx - w0 / 2, -W * .02, to), ry = lerp(cy - h0 / 2, -H * .02, to);
-  lfRect.setAttribute('x', rx); lfRect.setAttribute('y', ry); lfRect.setAttribute('width', rw); lfRect.setAttribute('height', rh);
-  const per = 2 * (w0 + h0); lfRect.style.strokeDasharray = to > 0 ? '10 7' : `${per * td} ${per}`;
-  lfW.setAttribute('x', rx + rw / 2); lfW.setAttribute('y', ry - 10);
-  lfH.setAttribute('transform', `translate(${rx + rw + 18},${ry + rh / 2}) rotate(90)`);
-  lfTag.setAttribute('x', rx + rw / 2); lfTag.setAttribute('y', ry + rh / 2 + 7);
-  lotFrame.style.opacity = (td > 0 ? 1 : 0) * (1 - seg(.74, .8));
-  [lfW, lfH].forEach(t => t.style.opacity = clamp((td - .7) / .3, 0, 1));
-  lfTag.style.opacity = clamp((td - .85) / .15, 0, 1) * (1 - seg(.64, .7));
-  shots[2].style.clipPath = to <= 0 ? 'inset(100% 0 0 0)' : to >= 1 ? 'none' : `inset(${ry}px ${W - rx - rw}px ${H - ry - rh}px ${rx}px)`;
-  shots[2].firstElementChild.style.transformOrigin = '56% 72%';
-  shots[2].firstElementChild.style.transform = `scale(${1 + .55 * z * seg(.8, 1)})`;
-  const ci = p < .33 ? 0 : p < .7 ? 1 : 2;
-  caps.forEach((c, i) => { c.classList.toggle('on', i === ci); c.classList.toggle('out', i < ci); });
-  steps.forEach((s, i) => s.classList.toggle('on', i === ci));
-  // marcações aparecem em sequência dentro de cada capítulo
-  const VW = innerWidth, VH = innerHeight;
-  const pinOn = (el, want) => {
-    if (want) { const r = el.getBoundingClientRect(); // só mostra se o ponto está na tela; a etiqueta vai pro lado que cabe
-      if (r.left < 16 || r.left > VW - 16 || r.top < 130 || r.top > VH - 40) want = false;
-      else el.classList.toggle('pin-l', r.left > VW * .55); }
-    el.classList.toggle('on', want);
-  };
-  pins0.forEach((el, i) => pinOn(el, p > .03 + i * .045 && p < .3));
-  pins1.forEach((el, i) => pinOn(el, p > .42 + i * .03 && p < .58));
-  // painel de voo: o drone desce e vira em direção ao lote
-  const alt = Math.round(lerp(180, 18, p)), hdg = Math.round((340 + 55 * p) % 360);
+  const now = performance.now(), dt = Math.max(16, now - lastT);
+  vel = lerp(vel, (scrollY - lastY) / dt * 16, .35); lastY = scrollY; lastT = now;
+  const r = voo.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) return;
+  if (!filmGeo) measureFilm();
+  const p = clamp(-r.top / (voo.offsetHeight - innerHeight), 0, 1);
+  filmFrame(p);
+  const alt = Math.round(lerp(180, 18, p)), hdg = String(Math.round((340 + 55 * p) % 360)).padStart(3, '0');
   if (hudAlt.textContent != alt) hudAlt.textContent = alt;
-  if (hudHdg.textContent != String(hdg).padStart(3, '0')) hudHdg.textContent = String(hdg).padStart(3, '0');
-  hudTicks.style.transform = `translateY(${-((180 - alt) * 2.2) % 100 - 25}px)`;
-  giant.style.transform = `translateX(${-p * 55}%)`;
-  bar.style.width = (p * 100) + '%';
+  if (hudHdg.textContent != hdg) hudHdg.textContent = hdg;
+  hudTicks.style.transform = `translateY(${(-((180 - alt) * 2.2) % 100 - 25).toFixed(1)}px)`;
+  bar.style.width = (p * 100).toFixed(1) + '%';
+  if (!skewRAF && Math.abs(vel) > .5) skewRAF = requestAnimationFrame(settle);
 }
+function settle() { // a inclinação do rolo volta ao normal quando o scroll para
+  skewRAF = 0; vel *= .86;
+  const r = voo.getBoundingClientRect();
+  if (filmGeo && r.bottom > 0 && r.top < innerHeight) filmFrame(clamp(-r.top / (voo.offsetHeight - innerHeight), 0, 1));
+  if (Math.abs(vel) > .3) skewRAF = requestAnimationFrame(settle); else vel = 0;
+}
+addEventListener('resize', () => { filmGeo = null; active = -1; onScroll(); });
 
 /* ---------- CONTADORES ---------- */
 function initCounters() {
@@ -523,5 +522,4 @@ caps.forEach(c => { const h = c.querySelector('h2'); const words = h.textContent
   words.forEach((w, i) => { const o = document.createElement('span'); o.className = 'w'; o.setAttribute('aria-hidden', 'true'); const s = document.createElement('span'); s.textContent = w; s.style.transitionDelay = (i * .07) + 's'; o.appendChild(s); h.appendChild(o); if (i < words.length - 1) h.appendChild(document.createTextNode(' ')); }); });
 for (let i = 0; i < 40; i++) hudTicks.appendChild(document.createElement('i'));
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
-(function tide() { const r = voo.getBoundingClientRect(); if (!reduced && r.top < innerHeight && r.bottom > 0) onScroll(); requestAnimationFrame(tide); })();
 })();

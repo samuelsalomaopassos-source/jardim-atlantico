@@ -31,11 +31,13 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
 } catch (e) { section.classList.add('no-webgl'); throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+let PR = Math.min(devicePixelRatio, mobile ? 1 : 1.25), PR_MIN = mobile ? .7 : .8;
+renderer.setPixelRatio(PR);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; // sombras só recalculadas quando o sol muda
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 2, 9000);
@@ -87,7 +89,7 @@ scene.fog = new THREE.FogExp2(0xdcecf3, 0.00021);
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6447, .9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+sun.shadow.mapSize.set(mobile ? 1024 : 1536, mobile ? 1024 : 1536);
 const sc = sun.shadow.camera; sc.left = -650; sc.right = 650; sc.top = 650; sc.bottom = -650; sc.near = 10; sc.far = 3000;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = .6;
 scene.add(sun); scene.add(sun.target);
@@ -133,16 +135,15 @@ const seaU = {
       float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
-      float fbm(vec2 p){ float s = 0., w = .5; for (int i = 0; i < 4; i++) { s += vn(p) * w; p = p * 2.03 + 17.1; w *= .5; } return s; }
+      float fbm(vec2 p){ float s = 0., w = .5; for (int i = 0; i < 3; i++) { s += vn(p) * w; p = p * 2.03 + 17.1; w *= .5; } return s; }
       void main(){
         vec2 p = vW.xz; vec2 t = vec2(-uN.y, uN.x);
         float d = dot(p - uS0, uN) - uEdge;
         float a = dot(p, uN), b = dot(p, t);
         vec2 q = vec2(a * .9, b) * .045;
         float e = .35;
-        float h0 = fbm(q + vec2(uTime * .09, uTime * .05)) + .5 * fbm(q * 2.7 - vec2(uTime * .17, -uTime * .11));
-        float hx = fbm(q + vec2(e, 0.) + vec2(uTime * .09, uTime * .05)) + .5 * fbm((q + vec2(e, 0.)) * 2.7 - vec2(uTime * .17, -uTime * .11));
-        float hy = fbm(q + vec2(0., e) + vec2(uTime * .09, uTime * .05)) + .5 * fbm((q + vec2(0., e)) * 2.7 - vec2(uTime * .17, -uTime * .11));
+        vec2 fl = vec2(uTime * .09, uTime * .05);
+        float h0 = fbm(q + fl), hx = fbm(q + vec2(e, 0.) + fl), hy = fbm(q + vec2(0., e) + fl);
         vec2 g = vec2(hx - h0, hy - h0) / e;
         vec2 sl = (uN * g.x + t * g.y) * .22 + uN * cos(a * .045 - uTime * .9) * .025;
         vec3 n = normalize(vec3(-sl.x, 1., -sl.y));
@@ -329,7 +330,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
 
 /* ---------- restinga ---------- */
 {
-  const nB = mobile ? 900 : 1700;
+  const nB = mobile ? 500 : 1000;
   const bush = new THREE.InstancedMesh(bushGeo, treeMat, nB);
   for (let i = 0; i < nB; i++) {
     const a = (rnd() - .5) * 2600, o = -Math.pow(rnd(), .8) * 62 - 3, [x, z] = AC(a, o), s = (rnd() < .15 ? 4.5 : 2.2) + rnd() * 3.2;
@@ -341,7 +342,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
 
 /* ---------- coqueiros ---------- */
 {
-  const nP = mobile ? 150 : 280;
+  const nP = mobile ? 100 : 200;
   // tronco curvo com anéis
   const tg = new THREE.CylinderGeometry(.15, .25, 1, 7, 12); tg.translate(0, .5, 0);
   { const p = tg.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k); p.setX(k, p.getX(k) + .16 * y * y); } }
@@ -379,7 +380,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
 /* ---------- mata ao redor e árvores dos jardins ---------- */
 {
   const outerP = R[0];
-  const nT = mobile ? 1500 : 3200;
+  const nT = mobile ? 700 : 1600;
   const meshes = treeGeos.map(g => new THREE.InstancedMesh(g, treeMat, nT)), cnt = [0, 0, 0];
   const put = (x, z, s, kind) => {
     const m = meshes[kind]; if (cnt[kind] >= nT) return;
@@ -397,7 +398,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
     put(x, z, 6 + rnd() * 6, kind); k++;
   }
   // árvores nos quintais
-  for (let i = 0; i < (mobile ? 90 : 180); i++) {
+  for (let i = 0; i < (mobile ? 60 : 140); i++) {
     const s = spots[Math.floor(rnd() * spots.length)], [x, z] = toW(s.px + (rnd() - .5) * 7, s.py + (s.face ? -1 : 1) * (5 + rnd() * 2));
     put(x, z, 3.6 + rnd() * 2.4, rnd() < .6 ? 1 : 0);
   }
@@ -422,7 +423,7 @@ const dot = (() => { const c = document.createElement('canvas'); c.width = c.hei
 const winGeo = new THREE.BufferGeometry(); winGeo.setAttribute('position', new THREE.Float32BufferAttribute(windowPts, 3));
 const winMat = new THREE.PointsMaterial({ map: dot, size: 26, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true, fog: false });
 scene.add(new THREE.Points(winGeo, winMat));
-const NP = mobile ? 380 : 800, mp = new Float32Array(NP * 3), mseed = new Float32Array(NP);
+const NP = mobile ? 220 : 450, mp = new Float32Array(NP * 3), mseed = new Float32Array(NP);
 for (let i = 0; i < NP; i++) { const L = D.lots[i % D.lots.length], [x, z] = toW(L.c[0] + (rnd() - .5) * 6, L.c[1] + (rnd() - .5) * 8); mp[i * 3] = x; mp[i * 3 + 1] = rnd() * 40; mp[i * 3 + 2] = z; mseed[i] = rnd(); }
 const motesGeo = new THREE.BufferGeometry(); motesGeo.setAttribute('position', new THREE.BufferAttribute(mp, 3));
 const motesMat = new THREE.PointsMaterial({ map: dot, size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .85 });
@@ -455,7 +456,7 @@ function setTime(date) {
   lotBase = .32 + night * 1.1;
   renderer.toneMappingExposure = 1.15 + .1 * day + .35 * night;
 }
-window.JA3D = { setTime };
+window.JA3D = { setTime: d => { setTime(d); renderer.shadowMap.needsUpdate = true; } };
 
 /* ---------- câmera: passeio pelo scroll ---------- */
 const V = (a, o, h) => { const [x, z] = AC(a, o); return new THREE.Vector3(x, h, z); };
@@ -498,8 +499,8 @@ function resize() {
   if (bloom) bloom.resolution.set(w / 2, h / 2);
   const pr = renderer.getPixelRatio(); [tsH, tsV].forEach(p => p.uniforms.uRes.value.set(w * pr, h * pr));
 }
-let visible = false, last = performance.now(), riseStart = null;
-new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { last = performance.now(); requestAnimationFrame(loop); } }, { rootMargin: '200px' }).observe(section);
+let visible = false, last = performance.now(), riseStart = null, fAvg = .016, fN = 0, shadowAfterRise = false;
+new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { last = performance.now(); requestAnimationFrame(loop); } }, { rootMargin: '60px' }).observe(section);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function loop(now) {
   if (!visible) return;
@@ -515,6 +516,7 @@ function loop(now) {
   if (riseStart === null && section.getBoundingClientRect().top < innerHeight * .25) riseStart = now;
   const rt = riseStart === null ? -1 : (now - riseStart) / 1000;
   lotAnim.forEach(L => { const k = reduced ? 1 : THREE.MathUtils.clamp((rt - .25 - (-L.off) * .0022) / .9, 0, 1); const s = k === 1 ? 1 : Math.max(.001, 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2)); L.m.scale.y = s; L.e.scale.y = s; L.m.visible = L.e.visible = k > 0; });
+  if (!shadowAfterRise && rt > 3.2) { shadowAfterRise = true; renderer.shadowMap.needsUpdate = true; }
   // gaivotas
   birds.forEach(B => { B.a += B.sp * dt; if (B.a > 900) B.a = -900; const [x, z] = AC(B.a, B.o + Math.sin(now / 2400 + B.ph) * 12); B.b.position.set(x, B.h + Math.sin(now / 1500 + B.ph) * 2, z); B.b.rotation.y = -Math.atan2(CV[1], CV[0]); const f = Math.sin(now / 140 + B.ph * 5) * .55; B.l.rotation.x = 0; B.l.rotation.z = f; B.r.rotation.z = -f; });
   // efeito miniatura mais forte nos voos baixos, suave na vista de cima
@@ -532,9 +534,12 @@ function loop(now) {
   if (bar) bar.style.width = (progS * 100).toFixed(1) + '%';
   section.style.setProperty('--mq-end', THREE.MathUtils.smoothstep(progS, .9, 1).toFixed(3));
   composer.render();
+  // qualidade adaptativa: se o aparelho não segura, reduz a resolução
+  fAvg = fAvg * .95 + dt * .05; fN++;
+  if (fN > 45 && fAvg > .028 && PR > PR_MIN) { PR = Math.max(PR_MIN, PR - .15); renderer.setPixelRatio(PR); resize(); fN = 0; }
   requestAnimationFrame(loop);
 }
 addEventListener('resize', resize); resize();
-setTime(X.currentDate ? X.currentDate() : new Date());
+setTime(X.currentDate ? X.currentDate() : new Date()); renderer.shadowMap.needsUpdate = true;
 placeCamera(0); composer.render();
 section.classList.add('ready');
