@@ -260,7 +260,7 @@ const SKEY = 'ja_status_v1';
 const loadStatus = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch { return {}; } };
 const saveStatus = s => { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch {} };
 let STATUS = loadStatus();
-const st = id => STATUS[id] || 'av';
+const st = id => (STATUS[id] === 'res' || STATUS[id] === 'sold') ? STATUS[id] : 'av'; // só aceita valores conhecidos
 const ST_LABEL = { av: 'Disponível', res: 'Reservado', sold: 'Vendido' };
 
 /* ---------- WHATSAPP ---------- */
@@ -503,7 +503,7 @@ function initVisit() {
     err.textContent = '';
     const [y, m, d] = dia.split('-'), lote = f.get('lote');
     const txt = `Olá! Quero agendar uma visita ao Residencial Jardim Atlântico.\nNome: ${nome}\nWhatsApp: ${tel}\nLote de interesse: ${lote ? lote + ' (' + nf.format(byId[lote].a) + ' m²)' : 'ainda não sei, quero ver alguns'}\nDia: ${d}/${m}/${y}, período da ${String(f.get('periodo')).toLowerCase()}.`;
-    const a = document.createElement('a'); a.href = wa(txt); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement('a'); a.href = wa(txt); a.target = '_blank'; a.rel = 'noopener noreferrer'; document.body.appendChild(a); a.click(); a.remove();
   });
 }
 

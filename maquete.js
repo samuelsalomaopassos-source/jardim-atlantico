@@ -303,7 +303,7 @@ const wob = (x, y, z) => 1 + .16 * Math.sin(x * 5.3 + y * 3.1) * Math.cos(z * 4.
 function canopy({ n, spread, flat, rise, dark, light, y0 }) {
   const parts = [];
   for (let i = 0; i < n; i++) {
-    const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position;
+    const g0 = new THREE.IcosahedronGeometry(1, 1), g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position;
     for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), w = wob(x + i, y, z - i); p.setXYZ(k, x * w, y * w, z * w); }
     const r = i === 0 ? 1 : .55 + rnd() * .4, ang = rnd() * 6.283, d = i === 0 ? 0 : spread * (.5 + rnd() * .5);
     g.scale(r, r * flat, r); g.translate(Math.cos(ang) * d, y0 + (i === 0 ? 0 : (rnd() - .3) * rise), Math.sin(ang) * d);
