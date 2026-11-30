@@ -75,8 +75,8 @@ h2{font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:.98}
 .hero-copy{position:absolute;left:clamp(1.2rem,5vw,4.5rem);bottom:clamp(6.5rem,14vh,9rem);max-width:640px;z-index:2}
 .horizon{position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55) 12%,rgba(255,255,255,.55) 88%,transparent);z-index:2;pointer-events:none;transition:top 1.2s}
 .horizon span{position:absolute;bottom:8px;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.78);font-weight:600}
-.horizon span:first-child{left:clamp(1.2rem,5vw,4.5rem)}
-.horizon span:last-child{right:clamp(1.2rem,3vw,2.2rem)}
+.horizon span{right:clamp(1.2rem,3vw,2.2rem);display:flex;gap:.9rem;align-items:baseline}
+.horizon i{font-style:normal;letter-spacing:.08em;color:rgba(255,255,255,.55);font-weight:500}
 .hero-copy{position:absolute;left:clamp(1.2rem,5vw,4.5rem);bottom:clamp(2.2rem,7vh,4.5rem);z-index:2;max-width:min(900px,92vw)}
 .hero-kicker{display:flex;align-items:center;gap:.8rem;font-size:.82rem;font-weight:600;letter-spacing:.04em;color:rgba(255,255,255,.85)}
 .kick-line{width:38px;height:1px;background:var(--gold-3)}
@@ -293,7 +293,7 @@ h2{font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:.98}
   .hero-shade{background:linear-gradient(180deg,rgba(0,0,0,.2) 0,transparent 20%,transparent 38%,rgba(8,12,18,.85) 100%)}
   .solar{left:1rem;right:1rem;width:auto;bottom:auto;top:74px;padding:.7rem .9rem .8rem;border-radius:16px;background:rgba(10,14,22,.32);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.14)}
   .solar-arc{max-height:74px}
-  .horizon span:first-child{display:none}
+  .horizon i{display:none}
   .hero-ctas{gap:1.1rem}
 
   .scroll-cue{display:none}

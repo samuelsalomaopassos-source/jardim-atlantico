@@ -128,7 +128,7 @@ function drawArc() {
   s.setAttribute('x', arcX(mins(t.sunset))); s.textContent = fmtHM(t.sunset) + ' ↓';
 }
 function placeArcSun(min, alt) {
-  $('#arcSun').setAttribute('transform', `translate(${arcX(min).toFixed(1)},${arcY(alt).toFixed(1)})`);
+  $('#arcSun').setAttribute('transform', `translate(${arcX(min).toFixed(1)},${Math.min(arcY(alt), 90).toFixed(1)})`);
   $('#solarArc').setAttribute('aria-valuenow', Math.round(min));
   $('#solarArc').setAttribute('aria-valuetext', String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(Math.round(min % 60)).padStart(2, '0'));
 }
