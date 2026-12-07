@@ -135,9 +135,9 @@ function placeArcSun(min, alt) {
 function initArc() {
   const el = $('#solarArc'); let dragging = false;
   const setFrom = e => { const r = el.getBoundingClientRect(); simMinutes = Math.round(clamp((e.clientX - r.left) / r.width, 0, .9999) * 1440 / 5) * 5; updateClock(); };
-  el.addEventListener('pointerdown', e => { dragging = true; el.setPointerCapture(e.pointerId); setFrom(e); });
+  el.addEventListener('pointerdown', e => { dragging = true; el.classList.add('drag'); el.setPointerCapture(e.pointerId); setFrom(e); });
   el.addEventListener('pointermove', e => { if (dragging) setFrom(e); });
-  el.addEventListener('pointerup', () => dragging = false); el.addEventListener('pointercancel', () => dragging = false);
+  const endDrag = () => { dragging = false; el.classList.remove('drag'); }; el.addEventListener('pointerup', endDrag); el.addEventListener('pointercancel', endDrag);
   el.addEventListener('keydown', e => { const cur = simMinutes ?? bahiaToday().min; if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); simMinutes = (cur + (e.key === 'ArrowRight' ? 15 : -15) + 1440) % 1440; updateClock(); } });
 }
 function updateClock() {
