@@ -49,7 +49,7 @@ h2{font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:.98}
 .bm-sun{fill:var(--gold-3);transform-origin:20px 24px;animation:rise 6s ease-in-out infinite alternate}
 .bm-sea{stroke:currentColor;stroke-width:2.2;stroke-linecap:round;fill:none}
 @keyframes rise{from{transform:translateY(5px)}to{transform:translateY(-2px)}}
-.nav-links{display:flex;gap:1.6rem;font-weight:600;font-size:.92rem}
+.nav-links{display:flex;gap:1.8rem;font-weight:600;font-size:1.05rem}
 .nav-links a{text-decoration:none;opacity:.85}
 
 .nav .btn-ink{background:#fff;color:var(--ink)}
@@ -281,7 +281,7 @@ h2{font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:.98}
   .drawer{position:fixed;left:0;right:0;bottom:0;z-index:60;border-radius:22px 22px 0 0;max-height:64svh;transform:translateY(105%);transition:transform 240ms var(--ease-out);box-shadow:0 -20px 50px -10px rgba(0,0,0,.35)}
   .drawer.open{transform:none;transition:transform 420ms var(--ease-drawer)}
   .drawer-empty{display:none}
-  .row2{grid-template-columns:1fr 1fr}
+  .row2{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition-property:opacity,color,background-color,border-color,fill,filter!important;transition-duration:.2s!important;transition-delay:0s!important}
