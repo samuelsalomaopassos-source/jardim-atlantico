@@ -203,7 +203,7 @@ function wxFrom(c, live) {
     wind: clamp(num(c.wind_speed_10m) ?? 8, 0, 150), dir: (((num(c.wind_direction_10m) ?? 90) % 360) + 360) % 360, live, ok: true };
 }
 async function loadWeather() {
-  const demo = WX_DEMO[new URLSearchParams(location.search).get('tempo')];
+  const q = new URLSearchParams(location.search).get('tempo'), demo = q && Object.prototype.hasOwnProperty.call(WX_DEMO, q) ? WX_DEMO[q] : null;
   if (demo) return setWeather(wxFrom({ weather_code: demo[0], cloud_cover: demo[1], wind_speed_10m: 16, wind_direction_10m: 70 }, false));
   try { const c = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); if (c && c.cur && Date.now() - c.t < WX_TTL) return setWeather(wxFrom(c.cur, true)); } catch {}
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
@@ -839,7 +839,25 @@ function initVisit() {
   LOTS.forEach(L => { const o = document.createElement('option'); o.value = L.id; o.textContent = `${L.id} · ${nf.format(L.a)} m²`; sel.appendChild(o); });
   const t = bahiaToday(), iso = `${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}`;
   $('#visitDate').min = iso;
-  $('#visitForm').addEventListener('submit', e => {
+  // rascunho só nesta aba (sessionStorage): volta se o celular descartar a aba ou a página recarregar
+  const form = $('#visitForm'), DKEY = 'ja_visita', FIELDS = ['nome', 'tel', 'lote', 'dia', 'periodo'];
+  let tSave, sent = false;
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DKEY) || 'null');
+    if (d && (d.nome || d.tel)) {
+      FIELDS.forEach(k => { const el = form.elements[k], v = d[k]; if (!el || typeof v !== 'string' || !v) return;
+        if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) return;
+        if (k === 'dia' && v < iso) return;
+        el.value = v; });
+      $('#visitHint').textContent = 'Recuperamos o que você estava preenchendo.';
+    }
+  } catch {}
+  const saveDraft = () => { clearTimeout(tSave); if (sent) return; try { const d = {}; FIELDS.forEach(k => d[k] = String(form.elements[k].value || '').slice(0, 80)); sessionStorage.setItem(DKEY, JSON.stringify(d)); } catch {} };
+  form.addEventListener('input', () => { sent = false; clearTimeout(tSave); tSave = setTimeout(saveDraft, 500); });
+  form.addEventListener('change', () => { sent = false; saveDraft(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(); });
+  addEventListener('pagehide', saveDraft);
+  form.addEventListener('submit', e => {
     e.preventDefault();
     const f = new FormData(e.target), nome = (f.get('nome') || '').trim(), tel = (f.get('tel') || '').trim(), dia = f.get('dia'), err = $('#formErr');
     const digits = tel.replace(/\D/g, '');
@@ -849,6 +867,7 @@ function initVisit() {
     err.textContent = '';
     const [y, m, d] = dia.split('-'), lote = f.get('lote');
     const txt = `Olá! Quero agendar uma visita ao Residencial Jardim Atlântico.\nNome: ${nome}\nWhatsApp: ${tel}\nLote de interesse: ${lote ? lote + ' (' + nf.format(byId[lote].a) + ' m²)' : 'ainda não sei, quero ver alguns'}\nDia: ${d}/${m}/${y}, período da ${String(f.get('periodo')).toLowerCase()}.`;
+    sent = true; clearTimeout(tSave); try { sessionStorage.removeItem(DKEY); } catch {}
     const a = document.createElement('a'); a.href = wa(txt); a.target = '_blank'; a.rel = 'noopener noreferrer'; document.body.appendChild(a); a.click(); a.remove();
   });
 }
@@ -894,4 +913,5 @@ caps.forEach(c => { const h = c.querySelector('h2'); const words = h.textContent
 for (let i = 0; i < 40; i++) hudTicks.appendChild(document.createElement('i'));
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
 loadWeather(); setInterval(() => { if (!document.hidden) loadWeather(); }, WX_TTL + 3e4);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (simMinutes === null) updateClock(); loadWeather(); });
 })();
