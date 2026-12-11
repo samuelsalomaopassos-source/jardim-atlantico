@@ -34,7 +34,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
 } catch (e) { section.classList.add('no-webgl'); throw e; }
-let PR = Math.min(devicePixelRatio, mobile ? 1 : 1.25), PR_MIN = mobile ? .7 : .8;
+let PR = Math.min(devicePixelRatio, mobile ? 1 : 1.5), PR_MIN = mobile ? .7 : .8;
 renderer.setPixelRatio(PR);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -46,7 +46,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 2, 45000);
 
 /* ---------- pós-processamento: brilho + efeito miniatura (tilt-shift) ---------- */
-const composer = new EffectComposer(renderer);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })); // 4 amostras por pixel: bordas lisas mesmo com o pós-processamento
 composer.addPass(new RenderPass(scene, camera));
 const bloom = mobile ? null : new UnrealBloomPass(new THREE.Vector2(512, 512), .42, .5, .86);
 if (bloom) composer.addPass(bloom);
@@ -92,7 +92,8 @@ scene.fog = new THREE.FogExp2(0xdcecf3, 0.00021);
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6447, .9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(mobile ? 1024 : 1536, mobile ? 1024 : 1536);
+sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+const shC = new THREE.Vector3(), sunDir = new THREE.Vector3(0, 1, 0); // centro da área de sombra e direção da luz
 const sc = sun.shadow.camera; sc.left = -650; sc.right = 650; sc.top = 650; sc.bottom = -650; sc.near = 10; sc.far = 3000;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = .6;
 scene.add(sun); scene.add(sun.target);
@@ -639,7 +640,7 @@ function relight() {
   const dir = new THREE.Vector3(-Math.cos(b) * Math.cos(al), Math.sin(al), -Math.sin(b) * Math.cos(al)).normalize();
   const above = alt > -2;
   const d2 = above ? dir.clone() : new THREE.Vector3(-dir.x, Math.max(.35, -dir.y), -dir.z).normalize(); // à noite: luz fria da lua
-  sun.position.copy(d2).multiplyScalar(1600); sun.target.position.set(0, 0, 0);
+  sunDir.copy(d2); sun.position.copy(d2).multiplyScalar(1600).add(shC); sun.target.position.copy(shC);
   const day = THREE.MathUtils.clamp((alt + 2) / 14, 0, 1);
   sun.intensity = (above ? .4 + 2.6 * day : 1.1) * (1 - .7 * over);   // céu fechado: sem sol direto
   sun.color.set(above ? (alt < 10 ? '#ffc58a' : '#fff1dc') : '#9fb4e0');
@@ -694,6 +695,15 @@ const cOff = offshore(0, 0), cAlong = (0 - S0x) * CV[0] + (0 - S0z) * CV[1] - cl
 // rua reta da planta oficial (eixo medido no desenho): sai do fundo do bairro e corre em direção ao mar
 const [r0x, r0z] = toW(CX - 74, CY + 39.75), [r1x, r1z] = toW(CX + 74, CY + 39.75);
 const RD = new THREE.Vector3(r1x - r0x, 0, r1z - r0z).normalize();
+// área de sombra: o bairro inteiro (1300 m) no alto; na rua, só a rua e as casas em volta (480 m), com sombras 2,7 vezes mais finas
+let shClose = false;
+function shadowZone(close) {
+  shClose = close; const h = close ? 240 : 650;
+  if (close) shC.set((r0x + r1x) / 2 + RD.x * 30, 0, (r0z + r1z) / 2 + RD.z * 30); else shC.set(0, 0, 0);
+  sc.left = -h; sc.right = h; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix();
+  sun.position.copy(sunDir).multiplyScalar(1600).add(shC); sun.target.position.copy(shC);
+  renderer.shadowMap.needsUpdate = true;
+}
 const onSt = (k, d, h) => new THREE.Vector3(r0x + (r1x - r0x) * k + RD.x * d, h, r0z + (r1z - r0z) * k + RD.z * d);
 const EYE = 4.6; // acima dos lotes dourados, abaixo dos telhados
 // vista "em relevo": quase isométrica, de longe e com lente fechada
@@ -975,6 +985,8 @@ function loop(now) {
   caps.forEach((c, i) => c.classList.toggle('on', i === ci));
   if (bar) bar.style.width = (progS * 100).toFixed(1) + '%';
   section.style.setProperty('--mq-end', THREE.MathUtils.smoothstep(progS, .9, 1).toFixed(3));
+  const wantClose = pp > 1.8 && pp < 5.15;
+  if (wantClose !== shClose) shadowZone(wantClose);
   // qualidade adaptativa: se o aparelho não segura, reduz a resolução (antes do render, para não mostrar um quadro vazio)
   fAvg = fAvg * .95 + dt * .05; fN++;
   if (fN > 45 && fAvg > .028 && PR > PR_MIN && !document.hidden) { PR = Math.max(PR_MIN, PR - .15); renderer.setPixelRatio(PR); resize(); fN = 0; }
