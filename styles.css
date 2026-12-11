@@ -387,7 +387,7 @@ h2{font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:.98}
 .mq-cap p{font-size:clamp(1rem,1.4vw,1.15rem);max-width:38ch;color:rgba(255,255,255,.88);text-shadow:0 1px 12px rgba(0,0,0,.4)}
 .mq-cap .cap-n{font-size:.82rem;font-style:normal;font-family:var(--ff);font-weight:600;letter-spacing:.04em;color:var(--gold-3);display:flex;align-items:center;gap:.7rem}
 .mq-cap .cap-n::before{content:"";width:34px;height:1px;background:var(--gold-3)}
-.mq-note{position:absolute;right:clamp(1rem,3vw,2.2rem);bottom:1.4rem;max-width:340px;font-size:.7rem;color:rgba(255,255,255,.6);text-align:right;opacity:calc(1 - var(--mq-end,0))}
+.mq-note{position:absolute;right:clamp(1rem,3vw,2.2rem);bottom:1.4rem;max-width:340px;font-size:.7rem;color:rgba(255,255,255,.78);text-shadow:0 1px 8px rgba(0,0,0,.55),0 0 2px rgba(0,0,0,.35);text-align:right;opacity:calc(1 - var(--mq-end,0))}
 .mq-bar{position:absolute;left:clamp(1.2rem,5vw,4.5rem);bottom:2rem;width:160px;height:2px;background:rgba(255,255,255,.22);opacity:calc(1 - var(--mq-end,0))}
 .mq-bar i{display:block;height:100%;width:0;background:var(--gold-3)}
 .mq-fade{position:absolute;inset:0;background:var(--cream);opacity:calc(var(--mq-end,0) * .92);pointer-events:none}

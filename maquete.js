@@ -623,7 +623,7 @@ const motesMat = new THREE.PointsMaterial({ map: dot, size: 3.4, transparent: tr
 scene.add(new THREE.Points(motesGeo, motesMat));
 
 /* ---------- luz do dia (sincronizada com a abertura) e o tempo de agora em Mucuri ---------- */
-const tmpC = new THREE.Color(); let lotBase = .4, lastDate = new Date(), hemiBase = 1, fogBase = .00021, fogClear = .00021, fogAltK = 1;
+const tmpC = new THREE.Color(); let lotBase = .4, lastDate = new Date(), hemiBase = 1, fogBase = .00021, fogClear = .00021, fogAltK = 1, upK = 1; // upK: 1 = câmera acima da camada de nuvens
 let WXd = { cover: 0, over: 0, rain: 0, fog: 0, storm: 0, wind: 8, dir: 90, kind: 'limpo', ok: false };
 const WV = new THREE.Vector2();                                   // vento (m/s) no mundo, para onde ele sopra
 const cLit = new THREE.Color(), cShade = new THREE.Color(), C2 = new THREE.Color();
@@ -632,6 +632,8 @@ function setTime(date) { lastDate = date; relight(); }
 function relight() {
   const pos = X.Sun.position(lastDate, X.CONFIG.lat, X.CONFIG.lng), alt = pos.altitude;
   const L = X.lightAt(alt), over = WXd.over, cover = WXd.cover;
+  // acima da camada de nuvens o céu é limpo (estrelas, lua, sol nos topos); o chão, embaixo, segue com o tempo de Mucuri
+  const overS = over * (1 - upK), coverS = cover * (1 - upK);
   const b = pos.bearing * Math.PI / 180, al = alt * Math.PI / 180;
   // planta: norte = -x, leste = -y  ->  mundo: x = planta x, z = planta y
   const dir = new THREE.Vector3(-Math.cos(b) * Math.cos(al), Math.sin(al), -Math.sin(b) * Math.cos(al)).normalize();
@@ -643,11 +645,11 @@ function relight() {
   sun.color.set(above ? (alt < 10 ? '#ffc58a' : '#fff1dc') : '#9fb4e0');
   hemiBase = hemi.intensity = (.6 + .5 * day) * (1 + .12 * over);
   hemi.color.setRGB(L.top[0] / 255, L.top[1] / 255, L.top[2] / 255, THREE.SRGBColorSpace).lerp(new THREE.Color('#b9c8ea'), .55);
-  skyU.top.value.setRGB(L.top[0] / 255, L.top[1] / 255, L.top[2] / 255, THREE.SRGBColorSpace); greyOf(skyU.top.value, over * .7);
-  skyU.hor.value.setRGB(L.hor[0] / 255, L.hor[1] / 255, L.hor[2] / 255, THREE.SRGBColorSpace); greyOf(skyU.hor.value, over * .76);
-  skyU.sunDir.value.copy(dir); skyU.glow.value = THREE.MathUtils.clamp(1.1 - Math.abs(alt - 3) / 18, .15, 1.1) * (1 - .85 * over);
-  skyU.disc.value = 1 - .95 * over; skyU.stars.value = L.stars * (1 - .9 * cover);
-  const dens = fogBase = 0.00021 * (1 + .9 * over + 5 * WXd.fog);
+  skyU.top.value.setRGB(L.top[0] / 255, L.top[1] / 255, L.top[2] / 255, THREE.SRGBColorSpace); greyOf(skyU.top.value, overS * .7);
+  skyU.hor.value.setRGB(L.hor[0] / 255, L.hor[1] / 255, L.hor[2] / 255, THREE.SRGBColorSpace); greyOf(skyU.hor.value, overS * .76);
+  skyU.sunDir.value.copy(dir); skyU.glow.value = THREE.MathUtils.clamp(1.1 - Math.abs(alt - 3) / 18, .15, 1.1) * (1 - .85 * overS);
+  skyU.disc.value = 1 - .95 * overS; skyU.stars.value = L.stars * (1 - .9 * coverS);
+  const dens = fogBase = 0.00021 * (1 + .9 * overS + 5 * WXd.fog * (1 - .8 * upK)); // acima das nuvens o ar é limpo
   fogClear = 0.00021 * (1 + .12 * over + .6 * WXd.fog); // vistas do alto: o tempo aparece, mas os lotes continuam legíveis
   scene.fog.density = dens * fogAltK; seaU.uDens.value = dens * fogAltK;
   scene.fog.color.copy(skyU.hor.value); seaU.uFog.value.copy(skyU.hor.value);
@@ -659,8 +661,8 @@ function relight() {
   renderer.toneMappingExposure = 1.15 + .1 * day + .35 * night;
   // nuvens: brancas de dia, douradas no nascer e no pôr, azul-escuras à noite, cinzentas com o céu fechado
   const dusk = THREE.MathUtils.clamp(1 - Math.abs(alt - 2) / 10, 0, 1), nightK = THREE.MathUtils.clamp(-(alt + 1) / 7, 0, 1);
-  cLit.set('#ffffff').lerp(C2.set('#ffc493'), dusk * .85).lerp(C2.set('#4f5a76'), nightK); greyOf(cLit, over * .6).multiplyScalar(1 - .28 * over);
-  cShade.set('#aab8c9').lerp(C2.set('#8a7a92'), dusk * .8).lerp(C2.set('#1b2131'), nightK); greyOf(cShade, over * .5).multiplyScalar(1 - .3 * over);
+  cLit.set('#ffffff').lerp(C2.set('#ffc493'), dusk * .85).lerp(C2.set('#4f5a76'), nightK); greyOf(cLit, overS * .6).multiplyScalar((1 - .28 * overS) * (1 - .17 * cover * upK * (1 - nightK))); // camada fechada vista de cima: um pouco menos de branco, para não estourar e ainda mostrar relevo
+  cShade.set('#aab8c9').lerp(C2.set('#8a7a92'), dusk * .8).lerp(C2.set('#1b2131'), nightK); greyOf(cShade, overS * .5).multiplyScalar(1 - .3 * overS);
   cloudU.uLit.value.copy(cLit); cloudU.uShade.value.copy(cShade);
   cloudU.uFogC.value.copy(skyU.hor.value); cloudU.uFogD.value = dens * .55;
   section.style.setProperty('--mist-c', '#' + C2.copy(cLit).lerp(cShade, .25).getHexString());
@@ -918,6 +920,8 @@ function loop(now) {
     const tt = now / 1000, amp = Math.max(camera.position.y * .012, .05) * (seg === NSEG - 1 ? 1 - THREE.MathUtils.smoothstep(segF, .2, 1) : 1);
     camera.position.x += Math.sin(tt * .31) * amp * 2; camera.position.z += Math.cos(tt * .23) * amp * 2; camera.position.y += Math.sin(tt * .47) * amp;
   }
+  const upN = seg === 0 ? THREE.MathUtils.smoothstep(camera.position.y, DECK_Y - 60, DECK_Y + 160) : 0; // só na descida da abertura; nas vistas do alto o tempo continua aparecendo
+  if (Math.abs(upN - upK) > .02 || ((upN === 0 || upN === 1) && upN !== upK)) { upK = upN; relight(); }
   // lotes sobem do chão em onda, do mar para a terra (depois de atravessar as nuvens)
   if (riseStart === null && seg >= 1 && section.getBoundingClientRect().top < innerHeight * .25) riseStart = now;
   const rt = riseStart === null ? -1 : (now - riseStart) / 1000;
@@ -967,7 +971,7 @@ function loop(now) {
   const near = THREE.MathUtils.clamp(camera.position.y / 60, .14, 1); // no chão, brilhos menores (senão viram bolhas na lente)
   motesMat.size = 3.4 * near; winMat.size = 9 * Math.max(near, .35);
   matLot.emissiveIntensity = lotBase * (1 + .22 * Math.sin(now / 650));
-  const ci = seg === 0 ? 0 : seg === 1 ? 1 : seg < G_CRANE ? 2 : seg === G_CRANE ? 3 : seg === G_ISO ? (segF < .4 ? 3 : 4) : (segF < .45 ? 4 : 5);
+  const ci = seg === 0 ? (upK > 0 ? 0 : 1) : seg === 1 ? 1 : seg < G_CRANE ? 2 : seg === G_CRANE ? 3 : seg === G_ISO ? (segF < .4 ? 3 : 4) : (segF < .45 ? 4 : 5);
   caps.forEach((c, i) => c.classList.toggle('on', i === ci));
   if (bar) bar.style.width = (progS * 100).toFixed(1) + '%';
   section.style.setProperty('--mq-end', THREE.MathUtils.smoothstep(progS, .9, 1).toFixed(3));
