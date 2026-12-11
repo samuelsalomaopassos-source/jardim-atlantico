@@ -425,7 +425,7 @@ html.lenis{scroll-behavior:auto}
 .hud-ticks i{display:block;height:10px;border-top:1px solid rgba(255,255,255,.5);margin-left:auto;width:12px}
 .hud-ticks i:nth-child(5n+1){width:26px;border-color:rgba(255,255,255,.9)}
 .hud-mark{position:absolute;right:0;top:50%;width:46px;height:1.5px;background:var(--gold-3);box-shadow:0 0 8px var(--gold-3)}
-.voo-steps{position:absolute;left:clamp(1.2rem,5vw,4.5rem);bottom:3rem;display:flex;gap:1.4rem;list-style:none;padding:0;font-size:.74rem;font-weight:600;color:rgba(255,255,255,.45)}
+.voo-steps{position:absolute;left:clamp(1.2rem,5vw,4.5rem);bottom:3rem;display:flex;gap:1.4rem;list-style:none;padding:0;font-size:.98rem;font-weight:600;color:rgba(255,255,255,.5)}
 .voo-steps li{transition:color .4s}
 .voo-steps li.on{color:#fff}
 /* títulos palavra por palavra */
@@ -453,7 +453,8 @@ html.lenis{scroll-behavior:auto}
 .reel .frame{position:absolute;left:50%;top:50%;width:max(118%,calc((100svh - 84px) * 4 / 3));aspect-ratio:4/3;translate:-50% -50%;will-change:transform}
 .reel .frame img{width:100%;height:100%;object-fit:cover}
 .reel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,10,14,.66) 0,rgba(8,10,14,.18) 46%,transparent 64%),linear-gradient(0deg,rgba(8,10,14,.45),transparent 38%);pointer-events:none}
-.reel-num{position:absolute;right:2.2vw;bottom:-.12em;z-index:2;font-family:var(--fs);font-style:italic;font-size:clamp(7rem,20vw,19rem);line-height:1;color:transparent;-webkit-text-stroke:1.4px rgba(255,255,255,.55);pointer-events:none}
+.reel-num{position:absolute;right:2.2vw;bottom:-.12em;z-index:2;font-family:var(--fs);font-style:italic;font-size:clamp(7rem,20vw,19rem);line-height:1;color:transparent;-webkit-text-stroke:1.4px rgba(255,255,255,.55);pointer-events:none;transition:opacity .5s var(--ease-out)}
+.reel.num-soft .reel-num{opacity:.22}
 .reel .cap{position:absolute;z-index:2;left:clamp(1.2rem,4vw,3.6rem);bottom:clamp(4.5rem,13vh,7rem);width:min(520px,calc(100% - 2.4rem))}
 .reel .cap h2{font-size:clamp(2.6rem,5.6vw,5rem);line-height:.95;margin:0 0 1rem;text-shadow:0 4px 30px rgba(0,0,0,.35)}
 .reel .cap p{font-size:clamp(1rem,1.4vw,1.15rem);max-width:40ch;color:rgba(255,255,255,.9)}
@@ -477,7 +478,7 @@ html.lenis{scroll-behavior:auto}
   .reel .cap{bottom:5.5rem}
   .reel-num{top:3.5rem;bottom:auto;right:1rem;font-size:7rem}
   .voo .hud{display:none}
-  .voo-steps{top:auto;bottom:56px;flex-direction:row}
+  .voo-steps{top:auto;bottom:56px;flex-direction:row;gap:1rem}
 }
 @media (prefers-reduced-motion:reduce){.film{transform:none!important}}
 

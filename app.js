@@ -349,7 +349,7 @@ if (window.Lenis && !reduced) {
 const nav = $('#nav'), voo = $('#voo'), film = $('#film'), panels = $$('.reel'), frames = panels.map(p => p.querySelector('.frame')), caps = $$('.cap'), bar = $('.voo-progress i');
 const steps = $$('.voo-steps li'), hudAlt = $('#hudAlt'), hudHdg = $('#hudHdg'), hudTicks = $('#hudTicks');
 $$('.reel .pin').forEach(el => el.style.setProperty('--k', el.dataset.k || 0));
-let filmGeo = null, vel = 0, lastY = scrollY, lastT = performance.now(), skewRAF = 0, active = -1;
+let filmGeo = null, vel = 0, lastY = scrollY, lastT = performance.now(), skewRAF = 0, active = -1, vooStuck = false;
 function measureFilm() {
   const cs = getComputedStyle(film), pad = parseFloat(cs.paddingLeft), gap = parseFloat(cs.columnGap || cs.gap) || 0, pw = panels[0].offsetWidth;
   filmGeo = { pad, gap, pw, total: film.scrollWidth - innerWidth };
@@ -371,15 +371,28 @@ function filmFrame(p) {
     if (best >= 0) placePins(panels[best]);
   }
 }
-function placePins(pn) { // decide o lado de cada etiqueta e esconde pontos fora da tela (uma vez por quadro ativo)
-  const W = innerWidth, H = innerHeight, x = -(scrollY - voo.offsetTop) / (voo.offsetHeight - H) * filmGeo.total;
+function placePins(pn) { // decide o lado de cada etiqueta e esconde pontos fora da tela ou em cima do texto (uma vez por quadro ativo)
+  const W = innerWidth, H = innerHeight, pad = 14;
+  // a etiqueta não pode cair em cima do título nem do texto; em cima do número grande, o número se apaga
+  const box = e => { const k = e.getBoundingClientRect(); return { l: k.left - pad, t: k.top - pad, r: k.right + pad, b: k.bottom + pad }; };
+  const text = [...pn.querySelectorAll('.cap h2, .cap p')].map(box), num = pn.querySelector('.reel-num'), numB = num ? [box(num)] : [];
+  const hit = (e, list) => { const a = e.getBoundingClientRect(); return list.some(k => a.left < k.r && a.right > k.l && a.top < k.b && a.bottom > k.t); };
+  let soft = false;
   pn.querySelectorAll('.pin').forEach(el => {
-    const r = el.getBoundingClientRect(), left = r.left, top = r.top;
-    const ok = top > 120 && top < H - 60 && left > 20 && left < W - 20;
-    el.style.visibility = ok ? '' : 'hidden';
+    const r = el.getBoundingClientRect(), left = r.left, top = r.top, lab = el.querySelector('b');
+    let ok = top > 120 && top < H - 60 && left > 20 && left < W - 20;
     el.classList.toggle('pin-l', left > W * .58);
-    el.classList.add('on');
+    if (ok && lab && (hit(lab, text) || hit(lab, numB))) { // tenta o outro lado
+      el.classList.toggle('pin-l');
+      if (hit(lab, text)) { el.classList.toggle('pin-l'); if (hit(lab, text)) ok = false; } // nos dois lados cobre o texto: some
+    }
+    if (ok && lab && hit(lab, numB)) soft = true;
+    const was = el.style.visibility !== 'hidden' && el.classList.contains('on');
+    el.style.visibility = ok ? '' : 'hidden';
+    if (ok && !was) { el.classList.remove('on'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on'))); } // aparece com a animação
+    else el.classList.add('on');
   });
+  pn.classList.toggle('num-soft', soft);
   panels.forEach(o => { if (o !== pn) o.querySelectorAll('.pin').forEach(el => el.classList.remove('on')); });
 }
 function onScroll() {
@@ -391,6 +404,9 @@ function onScroll() {
   if (!filmGeo) measureFilm();
   const p = clamp(-r.top / (voo.offsetHeight - innerHeight), 0, 1);
   filmFrame(p);
+  // quando a seção encaixa na tela, as etiquetas são conferidas de novo (ao entrar, as de baixo ainda estavam fora da tela)
+  const stuck = r.top <= 1 && r.bottom >= innerHeight - 1;
+  if (stuck !== vooStuck) { vooStuck = stuck; if (stuck && active >= 0) placePins(panels[active]); }
   const alt = Math.round(lerp(180, 18, p)), hdg = String(Math.round((340 + 55 * p) % 360)).padStart(3, '0');
   if (hudAlt.textContent != alt) hudAlt.textContent = alt;
   if (hudHdg.textContent != hdg) hudHdg.textContent = hdg;
