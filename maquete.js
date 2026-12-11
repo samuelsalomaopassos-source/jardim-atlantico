@@ -65,6 +65,84 @@ const tsH = new ShaderPass(TiltShift), tsV = new ShaderPass(TiltShift); tsV.unif
 composer.addPass(tsH); composer.addPass(tsV);
 composer.addPass(new OutputPass());
 
+/* ---------- aquarela: a maquete pintada à mão sobre o papel do site ----------
+   Como nas aquarelas da Immersive Garden (David Whyte Experience): tinta transparente sobre papel creme,
+   pigmento acumulado nas bordas, granulação, tremor de mão e uma mancha de borda irregular que se pinta
+   de novo a cada passagem. */
+const PAPER = new THREE.Vector3(243 / 255, 236 / 255, 223 / 255); // o mesmo creme do site (#F3ECDF), já em valores de tela
+const paperTex = (() => { // papel de aquarela: grão e fibras, repetível
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  let sd = 1337; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const at = (x, y, m, fn) => { const xs = [0], ys = [0]; if (x > S - m) xs.push(-S); if (x < m) xs.push(S); if (y > S - m) ys.push(-S); if (y < m) ys.push(S);
+    for (const ox of xs) for (const oy of ys) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
+  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 16000; i++) { const x = r() * S, y = r() * S, z = .6 + r() * 1.7, v = r() < .5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${.035 + r() * .07})`; at(x, y, 3, () => g.fillRect(x, y, z, z)); }
+  g.lineCap = 'round';
+  for (let i = 0; i < 380; i++) {
+    const x = r() * S, y = r() * S, a = r() * Math.PI * 2, l = 6 + r() * 34, v = r() < .6 ? 255 : 0, bx = x + Math.cos(a + 1) * l * .3, by = y + Math.sin(a + 1) * l * .3;
+    g.strokeStyle = `rgba(${v},${v},${v},${.05 + r() * .09})`; g.lineWidth = .5 + r() * .9;
+    at(x, y, 40, () => { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(bx, by, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); });
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+})();
+const Watercolor = {
+  uniforms: { tDiffuse: { value: null }, tPaper: { value: paperTex }, tNoise: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uPaper: { value: PAPER },
+    uC: { value: new THREE.Vector2(.5, .5) }, uR: { value: new THREE.Vector2(.6, .6) }, uThr: { value: 1.2 }, uFlow: { value: 0 }, uWob: { value: 1 }, uSafe: { value: -1 }, uSafeDir: { value: new THREE.Vector2(1, 0) }, uAbs: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse, tPaper, tNoise; uniform vec2 uRes, uC, uR, uSafeDir; uniform vec3 uPaper; uniform float uThr, uFlow, uWob, uSafe, uAbs; varying vec2 vUv;
+    float nz(vec2 p){ return texture2D(tNoise, p).r; }
+    float lum(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+    // forma do recorte de papel onde a cena está pintada (borda irregular que muda a cada trecho)
+    float shape(vec2 p, vec2 asp){
+      vec2 d = (p - uC) / uR;
+      float n1 = nz(p * asp * .55 + vec2(uFlow * .021, -uFlow * .017)), n2 = nz(p * asp * 1.9 + vec2(.37, .11) + uFlow * .013);
+      float r = length(d), m = 1. - r + ((n1 - .5) * 1.5 + (n2 - .5) * .4) * smoothstep(0., .6, r); // irregular na borda, sem furos no meio
+      float n3 = nz(p * asp * 4.7 + vec2(.77, .23) - uFlow * .008);
+      return min(m, (dot(p, uSafeDir) + (n1 - .5) * .2 + (n2 - .5) * .09 + (n3 - .5) * .06 - uSafe) * 3.); // o papel onde está o texto fica livre (à esquerda na tela larga, embaixo na tela em pé)
+    }
+    void main(){
+      vec2 asp = vec2(uRes.x / uRes.y, 1.);
+      // a mão do pintor: o contorno treme e a tinta vaza um pouco
+      vec2 wob = vec2(nz(vUv * asp * .9 + uFlow * .011), nz(vUv * asp * .9 + vec2(.43, .71) - uFlow * .009)) - .5;
+      vec2 uv = vUv + wob * .01 * uWob * uAbs;
+      // a cor se espalha um pouco no papel molhado (e some o serrilhado do 3D)
+      vec2 px = (.8 + 1.4 * uAbs) / uRes;
+      vec3 col = texture2D(tDiffuse, uv).rgb * .2;
+      col += (texture2D(tDiffuse, uv + vec2(px.x, 0.)).rgb + texture2D(tDiffuse, uv - vec2(px.x, 0.)).rgb + texture2D(tDiffuse, uv + vec2(0., px.y)).rgb + texture2D(tDiffuse, uv - vec2(0., px.y)).rgb) * .12;
+      col += (texture2D(tDiffuse, uv + px).rgb + texture2D(tDiffuse, uv - px).rgb + texture2D(tDiffuse, uv + vec2(px.x, -px.y)).rgb + texture2D(tDiffuse, uv + vec2(-px.x, px.y)).rgb) * .08;
+      // tinta transparente: quanto mais escura a cena, mais pigmento (sem chegar ao preto)
+      vec3 pig = (1. - col) * .78;
+      pig = max(mix(vec3(dot(pig, vec3(.3333))), pig, 1.35), 0.); // pigmento puro é mais vivo que a foto
+      pig *= .74 + .26 * smoothstep(.03, .16, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))); // cinzas (asfalto, sombra) em aguada leve, como o pintor faz
+      float L = lum(pig);
+      // camadas de aguada: o pigmento seca em degraus de borda irregular, com um fio mais escuro onde cada camada termina
+      float qn = (nz(vUv * asp * 1.3 + .61) - .5) * 1.1 + (nz(vUv * asp * 5. + .29) - .5) * .35;
+      float q = L * 4.2 + qn, f = fract(q), w = min(fwidth(q) * 1.6 + .012, .25);
+      float st = smoothstep(.5 - w, .5 + w, f);
+      float Lq = (floor(q) + st - qn * .35) / 4.2;
+      float rim = st * (1. - smoothstep(.5 + w * 1.8, .5 + w * 4., f));
+      pig *= mix(1., clamp((Lq + .03) / (L + .03), .7, 1.5), uAbs);
+      pig += rim * .13 * uAbs * (.3 + pig);
+      // a tinta corre desigual (manchas largas) e se acumula nos poros do papel
+      float p = texture2D(tPaper, vUv * uRes / 512.).r;
+      pig *= .86 + .28 * nz(vUv * asp * 2.1 + .5);
+      pig *= 1. + (p - .5) * 2. * (.12 + .3 * smoothstep(.05, .5, L));
+      vec3 paint = uPaper * (1. - clamp(pig, 0., .88));
+      // a cena é um recorte de papel pintado pousado sobre a página: filete branco na borda e sombra macia embaixo
+      float m = shape(vUv, asp), ms = shape(vUv + vec2(-.0035, .006), asp);
+      float cut = smoothstep(uThr, uThr + .005, m);
+      float inside = smoothstep(uThr + .012, uThr + .02, m);
+      float wet = smoothstep(uThr + .012, uThr + .3, m);
+      float edge = inside * (1. - smoothstep(uThr + .022, uThr + .06, m));
+      vec3 layer = mix(vec3(.984, .969, .941), paint * (1. - .28 * edge), (.35 + .65 * wet) * inside);
+      float shadow = smoothstep(uThr - .05, uThr + .01, ms) * (1. - cut);
+      vec3 c = mix(uPaper * (1. - .1 * shadow), layer, cut);
+      c *= 1. + (p - .5) * .14; // o papel por cima de tudo
+      gl_FragColor = vec4(c, 1.);
+    }` };
+const wc = new ShaderPass(Watercolor); composer.addPass(wc);
+const bump = (p, t, w = .2) => 1 - THREE.MathUtils.smoothstep(Math.abs(p - t), 0, w);
+
 /* ---------- céu ---------- */
 const skyU = { top: { value: new THREE.Color('#5d97d6') }, hor: { value: new THREE.Color('#dcecf3') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: .4 }, stars: { value: 0 }, disc: { value: 1 } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(6000, 32, 16), new THREE.ShaderMaterial({
@@ -121,8 +199,10 @@ const csTex = (() => { // ruído contínuo e repetível, 256 px
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
-const CSU = { uCsTex: { value: csTex }, uCsOff: { value: new THREE.Vector2() }, uCsAmt: { value: 0 }, uCsThr: { value: .6 } };
-const CS_GLSL = `uniform sampler2D uCsTex; uniform vec2 uCsOff; uniform float uCsAmt, uCsThr;
+wc.uniforms.tNoise.value = csTex; // o mesmo ruído das nuvens dá a borda da mancha
+const CSU = { uCsTex: { value: csTex }, uCsOff: { value: new THREE.Vector2() }, uCsAmt: { value: 0 }, uCsThr: { value: .6 }, uWash: { value: 1 } };
+const CS_GLSL = `uniform sampler2D uCsTex; uniform vec2 uCsOff; uniform float uCsAmt, uCsThr, uWash;
+  float wash(vec2 w){ float n = texture2D(uCsTex, w / 85. + .5).r * .6 + texture2D(uCsTex, w / 23. + .19).r * .4; return mix(1., .8 + .4 * n, uWash); }
   float csShade(vec2 w){ float n = texture2D(uCsTex, w / 1650. + uCsOff).r * .65 + texture2D(uCsTex, w / 610. + uCsOff * 1.6 + .37).r * .35; return 1. - uCsAmt * smoothstep(uCsThr, uCsThr + .14, n); }`;
 let csN = 0;
 function withCS(mat) { // escurece o que estiver embaixo de uma nuvem (chão, telhados, árvores)
@@ -136,7 +216,7 @@ function withCS(mat) { // escurece o que estiver embaixo de uma nuvem (chão, te
         csw = instanceMatrix * csw;
       #endif
         vCsW = (modelMatrix * csw).xz; }`);
-    sh.fragmentShader = 'varying vec2 vCsW;\n' + CS_GLSL + '\n' + sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb *= csShade(vCsW);');
+    sh.fragmentShader = 'varying vec2 vCsW;\n' + CS_GLSL + '\n' + sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb *= csShade(vCsW) * wash(vCsW);');
   };
   mat.customProgramCacheKey = () => key;
   return mat;
@@ -665,7 +745,6 @@ function relight() {
   cShade.set('#aab8c9').lerp(C2.set('#8a7a92'), dusk * .8).lerp(C2.set('#1b2131'), nightK); greyOf(cShade, overS * .5).multiplyScalar(1 - .3 * overS);
   cloudU.uLit.value.copy(cLit); cloudU.uShade.value.copy(cShade);
   cloudU.uFogC.value.copy(skyU.hor.value); cloudU.uFogD.value = dens * .55;
-  section.style.setProperty('--mist-c', '#' + C2.copy(cLit).lerp(cShade, .25).getHexString());
   // sombras das nuvens no chão: só com sol e céu com nuvens soltas
   CSU.uCsAmt.value = .42 * THREE.MathUtils.clamp((alt + 1) / 8, 0, 1) * THREE.MathUtils.clamp(cover * 2.6, 0, 1) * (1 - .75 * over);
   CSU.uCsThr.value = THREE.MathUtils.lerp(.64, .42, cover);
@@ -900,15 +979,39 @@ function readScroll() {
   const r = section.getBoundingClientRect(), total = section.offsetHeight - innerHeight;
   prog = THREE.MathUtils.clamp(-r.top / total, 0, 1);
 }
+let SH = 0, SV = 0, LAND = true, TR = .5, endK = 0; // enquadramento base e quanto já chegamos ao fim do passeio
+function frame(k) { // k = 1 no fim do passeio: sem legenda, a pintura fica inteira e centrada, como o mapa logo abaixo
+  const w = canvas.clientWidth, h = canvas.clientHeight, sh = SH * (1 - k), sv = SV * (1 - k), L = THREE.MathUtils.lerp, U = wc.uniforms;
+  // desloca o centro da cena para dentro da pintura (para a direita, ou para cima na tela em pé) sem mudar o zoom
+  camera.zoom = 1 / (1 + 2 * sv);
+  if (sh > .002 || sv > .002) camera.setViewOffset(w * (1 + 2 * sh), h * (1 + 2 * sv), 0, h * 2 * sv, w, h); else { camera.clearViewOffset(); camera.aspect = w / h; }
+  camera.updateProjectionMatrix();
+  U.uC.value.set(L(LAND ? .62 + SH * .45 : .5, .5, k), L(LAND ? .5 : .68, .5, k));
+  U.uR.value.set(L(LAND ? .43 : .74, .78, k), L(LAND ? .64 : .5, .78, k));
+  U.uSafe.value = TR - 1.6 * k; U.uSafeDir.value.set(LAND ? 1 : 0, LAND ? 0 : 1);
+}
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  // tela larga: a pintura vai para a direita e o texto fica no papel à esquerda; tela em pé: pintura em cima, texto embaixo
+  const asp = w / h; LAND = asp > 1.05; SH = LAND ? Math.min(.13, (asp - 1.05) * .26) : 0; SV = LAND ? 0 : .14;
+  // a pintura termina antes do texto das legendas: à direita do texto mais largo, ou acima do texto mais alto
+  if (LAND) {
+    let tr = 0;
+    document.querySelectorAll('.mq-cap > *').forEach(el => { const r = document.createRange(); r.selectNodeContents(el); tr = Math.max(tr, r.getBoundingClientRect().right); });
+    TR = THREE.MathUtils.clamp((tr - canvas.getBoundingClientRect().left) / w + .11, .3, .6);
+  } else {
+    const box = document.querySelector('.mq-caps'); let tt = h;
+    if (box) box.querySelectorAll('.mq-cap').forEach(c => { tt = Math.min(tt, box.offsetTop + c.offsetTop); });
+    TR = THREE.MathUtils.clamp(1 - tt / h + .08, .2, .7);
+  }
+  frame(endK);
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
   if (bloom) bloom.resolution.set(w / 2, h / 2);
-  const pr = renderer.getPixelRatio(); [tsH, tsV].forEach(p => p.uniforms.uRes.value.set(w * pr, h * pr));
+  const pr = renderer.getPixelRatio(); [tsH, tsV, wc].forEach(p => p.uniforms.uRes.value.set(w * pr, h * pr));
 }
-let visible = false, last = performance.now(), riseStart = null, fAvg = .016, fN = 0, shadowAfterRise = false, windPh = 0, boltAt = -1e9, nextBolt = 0;
-new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { last = performance.now(); requestAnimationFrame(loop); } }, { rootMargin: '60px' }).observe(section);
+let revealAt = null, visible = false, last = performance.now(), riseStart = null, fAvg = .016, fN = 0, shadowAfterRise = false, windPh = 0, boltAt = -1e9, nextBolt = 0;
+new IntersectionObserver(es => { visible = es[0].isIntersecting; if (!visible) revealAt = null; /* ao voltar, a cena se pinta de novo */ if (visible) { last = performance.now(); requestAnimationFrame(loop); } }, { rootMargin: '60px' }).observe(section);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function loop(now) {
   if (!visible) return;
@@ -975,13 +1078,23 @@ function loop(now) {
   caps.forEach((c, i) => c.classList.toggle('on', i === ci));
   if (bar) bar.style.width = (progS * 100).toFixed(1) + '%';
   section.style.setProperty('--mq-end', THREE.MathUtils.smoothstep(progS, .9, 1).toFixed(3));
+  const ek = THREE.MathUtils.smoothstep(progS, .935, 1); // primeiro some o texto, depois a pintura se abre
+  if (Math.abs(ek - endK) > .004 || ((ek === 0 || ek === 1) && ek !== endK)) { endK = ek; frame(endK); }
   // qualidade adaptativa: se o aparelho não segura, reduz a resolução (antes do render, para não mostrar um quadro vazio)
   fAvg = fAvg * .95 + dt * .05; fN++;
   if (fN > 45 && fAvg > .028 && PR > PR_MIN && !document.hidden) { PR = Math.max(PR_MIN, PR - .15); renderer.setPixelRatio(PR); resize(); fN = 0; }
+  // aquarela: a cena se pinta ao chegar; nas passagens (descendo para a rua entre as casas, subindo na grua, vista em relevo) se fecha e se pinta de novo
+  if (revealAt === null) revealAt = now;
+  const rv = reduced ? 1 : THREE.MathUtils.smoothstep((now - revealAt) / 2600, 0, 1);
+  const pas = reduced ? 0 : Math.max(bump(pp, 2), bump(pp, G_CRANE), bump(pp, G_ISO, .16));
+  wc.uniforms.uThr.value = THREE.MathUtils.lerp(1.2, 0, rv) + pas * .5;
+  wc.uniforms.uFlow.value = reduced ? pp * 9 : pp * 9 + now / 1000 * .35;
+  wc.uniforms.uAbs.value = 1 - .6 * THREE.MathUtils.smoothstep(pp, G_ISO - .2, G_ISO + .6);
   composer.render();
   requestAnimationFrame(loop);
 }
 addEventListener('resize', resize); resize();
+if (document.fonts) document.fonts.ready.then(resize); // mede o texto das legendas com a fonte certa
 document.addEventListener('ja:weather', e => setWeather(e.detail));
 setCaption0(); if (X.weather && X.weather.ok) setWeather(X.weather);
 setTime(X.currentDate ? X.currentDate() : new Date()); renderer.shadowMap.needsUpdate = true;
