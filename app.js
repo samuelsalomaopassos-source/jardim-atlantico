@@ -93,24 +93,27 @@ function layoutHero() {
   $('#horizon').style.top = heroGeom.horizon + 'px';
   drawArc();
 }
+const greyMix = (c, k) => { const l = c[0] * .3 + c[1] * .55 + c[2] * .15; return c.map(v => Math.round(lerp(v, l * 1.02 + 6, k))); };
 function applyLight(date) {
   const pos = Sun.position(date, CONFIG.lat, CONFIG.lng);
-  const L = lightAt(pos.altitude);
+  const L = lightAt(pos.altitude), over = WX.over;
   const r = document.documentElement.style;
-  r.setProperty('--b', L.b.toFixed(3)); r.setProperty('--s', L.s.toFixed(3));
-  r.setProperty('--ov', rgb(L.ov)); r.setProperty('--ovo', L.ovo.toFixed(3));
+  r.setProperty('--b', (L.b * (1 - .18 * over - .05 * WX.rain)).toFixed(3)); r.setProperty('--s', (L.s * (1 - .3 * over)).toFixed(3));
+  r.setProperty('--ov', rgb(L.ov)); r.setProperty('--ovo', (L.ovo * (1 - .4 * over)).toFixed(3));
   r.setProperty('--ovm', pos.altitude < -1 ? 'multiply' : 'soft-light');
-  r.setProperty('--lights', L.lights.toFixed(2)); r.setProperty('--starsO', L.stars.toFixed(2));
+  r.setProperty('--lights', L.lights.toFixed(2)); r.setProperty('--starsO', (L.stars * (1 - .9 * WX.cover)).toFixed(2));
   // sol sobre o mar (só de manhã, quando está à frente da câmera)
   const g = heroGeom, rel = pos.bearing - CAM_BEARING;
   const inFront = Math.abs(rel) < 70 && pos.altitude > -4 && pos.altitude < 32;
   const x = g.left + g.imgW * (.5 + rel / H_FOV), y = g.horizon - pos.altitude * g.imgH / 60;
   sunEl.style.left = clamp(x, 40, hero.clientWidth - 40) + 'px';
   sunEl.style.top = y + 'px';
-  sunEl.style.opacity = inFront ? clamp((pos.altitude + 4) / 4, 0, 1) : 0;
+  sunEl.style.opacity = inFront ? clamp((pos.altitude + 4) / 4, 0, 1) * (1 - .88 * over) : 0;
   const glowX = inFront ? (clamp(x, 0, hero.clientWidth) / hero.clientWidth * 100) : 50;
-  const glowA = inFront ? clamp(1 - Math.abs(pos.altitude - 2) / 14, 0, .85) : clamp(.35 - Math.abs(pos.altitude) / 30, 0, .35);
-  sky.style.background = `radial-gradient(60% 40% at ${glowX}% ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, rgba(255,190,110,${glowA.toFixed(2)}), transparent 70%), linear-gradient(180deg, ${rgb(L.top)} 0%, ${rgb(L.hor)} ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, ${rgb(L.hor)} 100%)`;
+  const glowA = (inFront ? clamp(1 - Math.abs(pos.altitude - 2) / 14, 0, .85) : clamp(.35 - Math.abs(pos.altitude) / 30, 0, .35)) * (1 - .85 * over);
+  const top = greyMix(L.top, over * .72), hor = greyMix(L.hor, over * .78);
+  sky.style.background = `radial-gradient(60% 40% at ${glowX}% ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, rgba(255,190,110,${glowA.toFixed(2)}), transparent 70%), linear-gradient(180deg, ${rgb(top)} 0%, ${rgb(hor)} ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, ${rgb(hor)} 100%)`;
+  heroWxLight(pos.altitude);
   return pos;
 }
 
@@ -144,6 +147,7 @@ function updateClock() {
   const live = simMinutes === null;
   const date = live ? new Date() : bahiaDate(simMinutes);
   const pos = applyLight(date);
+  if (WX.ok) renderWxLine();
   if (window.JA3D) window.JA3D.setTime(date);
   $('#clockTime').textContent = fmtHM(date);
   $('#clockLabel').textContent = live ? 'Agora em Mucuri' : 'Simulando em Mucuri';
@@ -151,10 +155,12 @@ function updateClock() {
   $('#clockReset').hidden = live;
   const t = Sun.times(bahiaDate(720), CONFIG.lat, CONFIG.lng);
   let msg;
-  if (pos.altitude > 10) msg = `Sol a ${Math.round(pos.altitude)}° no céu. Hoje ele se põe às ${fmtHM(t.sunset)}.`;
-  else if (pos.altitude > -1 && pos.bearing < 180) msg = `Amanhecendo. O sol nasceu às ${fmtHM(t.sunrise)}, sobre o mar.`;
-  else if (pos.altitude > -1) msg = `Fim de tarde, a luz mais dourada do dia. Pôr do sol às ${fmtHM(t.sunset)}.`;
+  const hidden = live && WX.ok && WX.over > .6; // tempo de agora: sol escondido, chuva
+  if (pos.altitude > 10) msg = `Sol a ${Math.round(pos.altitude)}° no céu${hidden ? ', atrás das nuvens' : ''}. Hoje ele se põe às ${fmtHM(t.sunset)}.`;
+  else if (pos.altitude > -1 && pos.bearing < 180) msg = `Amanhecendo. O sol nasceu às ${fmtHM(t.sunrise)}, sobre o mar${hidden ? ', por trás das nuvens' : ''}.`;
+  else if (pos.altitude > -1) msg = hidden ? `Fim de tarde nublado. Pôr do sol às ${fmtHM(t.sunset)}.` : `Fim de tarde, a luz mais dourada do dia. Pôr do sol às ${fmtHM(t.sunset)}.`;
   else { const n = nextSunrise(date); msg = `As luzes das casas já acenderam. O sol nasce ${n.label} às ${fmtHM(n.when)}, bem na frente do residencial.`; }
+  if (live && WX.rain > 0) msg = (WX.kind === 'garoa' ? 'Garoando em Mucuri agora. ' : WX.storm ? 'Trovoada em Mucuri agora. ' : 'Chovendo em Mucuri agora. ') + msg;
   $('#clockSun').textContent = msg;
   const curMin = live ? bahiaToday().min : simMinutes;
   placeArcSun(curMin, pos.altitude);
@@ -169,10 +175,167 @@ function initHero() {
   setInterval(() => { if (simMinutes === null) updateClock(); }, 30000);
   $('#scrub').addEventListener('input', e => { simMinutes = +e.target.value; updateClock(); });
   $('#clockReset').addEventListener('click', () => { simMinutes = null; updateClock(); });
-  addEventListener('resize', () => { layoutHero(); updateClock(); });
+  let rz = 0, lastW = innerWidth;
+  addEventListener('resize', () => { layoutHero(); updateClock(); clearTimeout(rz); rz = setTimeout(() => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; buildHeroClouds(); } setupRain(); }, 250); });
 }
 
-window.JAX = { Sun, lightAt, CONFIG, currentDate: () => simMinutes === null ? new Date() : bahiaDate(simMinutes) };
+/* ---------- TEMPO DE VERDADE: céu, nuvens, chuva e vento de Mucuri agora ----------
+   Dados abertos da Open-Meteo (sem chave). Sem rede, o site segue só com a luz do sol.
+   ?tempo=chuva (ou limpo, nuvens, nublado, garoa, trovoada, neblina) simula outro tempo para apresentar. */
+const WX_URL = `https://api.open-meteo.com/v1/forecast?latitude=${CONFIG.lat}&longitude=${CONFIG.lng}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&timezone=America%2FBahia`;
+const WX_KEY = 'ja_wx_v1', WX_TTL = 20 * 6e4;
+const WX_DEMO = { limpo: [0, 6], nuvens: [2, 48], nublado: [3, 97], garoa: [53, 94], chuva: [63, 100], trovoada: [95, 100], neblina: [45, 100] };
+let WX = { kind: 'limpo', label: '', cover: 0, over: 0, rain: 0, fog: 0, storm: 0, temp: null, wind: 8, dir: 90, live: false, ok: false };
+function wxFrom(c, live) {
+  const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? null : +v;
+  const code = Math.round(num(c.weather_code) ?? 0), cc = clamp((num(c.cloud_cover) ?? 0) / 100, 0, 1);
+  let kind = 'limpo', label = 'céu limpo', rain = 0, fog = 0, storm = 0;
+  if (code === 1) label = 'poucas nuvens';
+  else if (code === 2) { kind = 'nuvens'; label = 'parcialmente nublado'; }
+  else if (code === 3) { kind = 'nublado'; label = 'nublado'; }
+  else if (code === 45 || code === 48) { kind = 'neblina'; label = 'neblina'; fog = 1; }
+  else if (code >= 51 && code <= 57) { kind = 'garoa'; label = 'garoa'; rain = .35; }
+  else if (code >= 61 && code <= 86) { const k = code % 10; kind = 'chuva'; rain = (code === 82 || k === 5 || k === 7) ? 1 : (k === 3 || code === 81) ? .78 : .55; label = rain === 1 ? 'chuva forte' : rain > .7 ? 'chuva' : 'chuva fraca'; }
+  else if (code >= 95) { kind = 'trovoada'; label = 'trovoada'; rain = .9; storm = 1; }
+  const cover = kind === 'limpo' ? Math.min(cc, code === 1 ? .3 : .16) : Math.max(cc, kind === 'nuvens' ? .32 : .8);
+  const over = kind === 'limpo' ? 0 : kind === 'nuvens' ? clamp((cover - .5) * 1.1, 0, .3) : clamp(.55 + cover * .45, 0, 1);
+  return { kind, label, cover, over, rain, fog: Math.max(fog, rain * .45), storm, temp: num(c.temperature_2m),
+    wind: clamp(num(c.wind_speed_10m) ?? 8, 0, 150), dir: (((num(c.wind_direction_10m) ?? 90) % 360) + 360) % 360, live, ok: true };
+}
+async function loadWeather() {
+  const demo = WX_DEMO[new URLSearchParams(location.search).get('tempo')];
+  if (demo) return setWeather(wxFrom({ weather_code: demo[0], cloud_cover: demo[1], wind_speed_10m: 16, wind_direction_10m: 70 }, false));
+  try { const c = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); if (c && c.cur && Date.now() - c.t < WX_TTL) return setWeather(wxFrom(c.cur, true)); } catch {}
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
+  try {
+    const res = await fetch(WX_URL, { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!res.ok) return;
+    const j = await res.json(), c = j && j.current;
+    if (!c || !Number.isFinite(+c.weather_code)) return;
+    const cur = { weather_code: +c.weather_code, cloud_cover: +c.cloud_cover, temperature_2m: +c.temperature_2m, wind_speed_10m: +c.wind_speed_10m, wind_direction_10m: +c.wind_direction_10m };
+    try { localStorage.setItem(WX_KEY, JSON.stringify({ t: Date.now(), cur })); } catch {}
+    setWeather(wxFrom(cur, true));
+  } catch { /* sem rede ou API fora do ar: fica só a luz do sol */ } finally { clearTimeout(to); }
+}
+function setWeather(m) {
+  const same = WX.ok && WX.kind === m.kind && Math.abs(WX.cover - m.cover) < .06 && Math.abs(WX.wind - m.wind) < 5;
+  WX = m; window.JAX.weather = m; hero.dataset.wx = m.kind;
+  renderWxLine(); if (!same) { buildHeroClouds(); setupRain(); } stormTick(); updateClock();
+  document.dispatchEvent(new CustomEvent('ja:weather', { detail: m }));
+  if (selected) select(selected, false); // a ficha do lote mostra o vento de agora
+}
+const ICO = { // desenhos fixos (nada vindo da API entra no HTML)
+  sun: '<circle cx="12" cy="12" r="4.6" fill="#FFD27A"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7" stroke="#FFD27A" stroke-width="1.7" stroke-linecap="round"/>',
+  moon: '<path d="M20 14.2A8.2 8.2 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z" fill="#E6ECF7"/>',
+  cloud: '<path d="M7 19h10.2a4.2 4.2 0 0 0 .5-8.4 6 6 0 0 0-11.3 1.7A3.4 3.4 0 0 0 7 19z" fill="#EEF2F7"/>',
+  small: '<path d="M10.5 21h8.2a3.3 3.3 0 0 0 .4-6.6 4.7 4.7 0 0 0-8.9 1.3 2.7 2.7 0 0 0 .3 5.3z" fill="#EEF2F7"/>',
+  drops: '<path d="M8.5 20.5l-1 2.2M12.5 20.5l-1 2.2M16.5 20.5l-1 2.2" stroke="#BFD6EE" stroke-width="1.6" stroke-linecap="round"/>',
+  bolt: '<path d="M12.8 17.5l-2.6 3.6h2.4l-1.4 2.9 3.8-4.4h-2.4l1.6-2.1z" fill="#FFD27A"/>',
+};
+function renderWxLine() {
+  const el = $('#wx'); if (!WX.ok) { el.hidden = true; return; }
+  const night = Sun.position(simMinutes === null ? new Date() : bahiaDate(simMinutes), CONFIG.lat, CONFIG.lng).altitude < -2, k = WX.kind;
+  let svg;
+  if (k === 'limpo') svg = night ? ICO.moon : ICO.sun;
+  else if (k === 'nuvens') svg = `<g transform="translate(-2.2 -2.6) scale(.82)">${night ? ICO.moon : ICO.sun}</g>` + ICO.small;
+  else svg = ICO.cloud.replace('19h', '17h').replace('A3.4 3.4 0 0 0 7 19z', 'A3.4 3.4 0 0 0 7 17z') + (k === 'trovoada' ? ICO.bolt : WX.rain > 0 ? ICO.drops : '');
+  $('#wxIco').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`;
+  const parts = [];
+  if (WX.temp !== null && WX.live) parts.push(`${Math.round(WX.temp)}°`);
+  parts.push(WX.label);
+  parts.push(WX.wind < 3 ? 'sem vento' : `vento ${compassWord(WX.dir)} ${Math.round(WX.wind)} km/h`);
+  $('#wxText').textContent = (WX.live ? '' : 'Simulação: ') + parts.join(' · ');
+  el.classList.toggle('sim', !WX.live);
+  el.hidden = false;
+}
+// para onde o vento empurra as nuvens na foto (a câmera olha para ~149°, a direita da tela fica a ~239°)
+const windScreen = () => { const v = Math.cos((WX.dir + 180 - (CAM_BEARING + 90)) * Math.PI / 180); return Math.abs(v) < .2 ? (v < 0 ? -.2 : .2) : v; };
+function paintCloud(g, cx, cy, w, h, rnd) { // cúmulo feito de bolhas macias, base mais cinza
+  const n = 18 + Math.floor(rnd() * 10);
+  for (let i = 0; i < n; i++) {
+    const t = rnd(), hump = Math.sin(Math.PI * (.06 + t * .88));
+    const r = h * (.2 + rnd() * .14) * (.55 + hump * .75);
+    const px = cx + (t - .5) * (w - r * 1.7), py = cy + h * .3 - r * .78 - hump * h * (.05 + rnd() * .2);
+    const gr = g.createRadialGradient(px, py - r * .35, r * .12, px, py, r);
+    gr.addColorStop(0, 'rgba(255,255,255,.92)'); gr.addColorStop(.55, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(px, py, r, 0, 6.2832); g.fill();
+  }
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  const sh = g.createLinearGradient(0, cy - h * .5, 0, cy + h * .5);
+  sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(.5, 'rgba(200,207,219,.3)'); sh.addColorStop(1, 'rgba(146,156,175,.8)');
+  g.fillStyle = sh; g.fillRect(cx - w / 2, cy - h / 2, w, h); g.restore();
+}
+const wxClouds = $('#wxClouds'), cloudShadows = $('#cloudShadows');
+function buildHeroClouds() {
+  wxClouds.textContent = '';
+  const cover = WX.cover; if (cover < .04) return;
+  const W = hero.clientWidth, small = W < 680, top = small ? 60 : 70, band = Math.max(70, heroGeom.horizon - top);
+  const n = Math.min(small ? 8 : 12, Math.round(1 + cover * (small ? 7 : 11)));
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const sx = windScreen();
+  for (let i = 0; i < n; i++) {
+    const f = Math.pow(rnd(), .85), sc = lerp(1, .36, f) * (small ? .62 : 1); // f: 0 = alto no céu, 1 = no horizonte
+    const w = Math.round(band * (1.5 + rnd() * 1.1) * sc), h = Math.round(w * (.36 + rnd() * .1) * lerp(1, .72, f));
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'cl';
+    paintCloud(c.getContext('2d'), w / 2, h / 2, w * .96, h * .92, rnd);
+    const speed = (5 + WX.wind * .5) * lerp(1, .45, f) * Math.abs(sx), dur = (W + w * 2) / speed;
+    c.style.cssText = `top:${Math.round(top + f * band - h * .62)}px;left:${reduced ? Math.round(rnd() * (W - w * .5)) : -w}px;--x:${W + w}px;animation-duration:${dur.toFixed(1)}s;animation-delay:${(-rnd() * dur).toFixed(1)}s;opacity:${(.6 + rnd() * .35 - f * .12).toFixed(2)}`;
+    if (sx < 0) c.classList.add('rev');
+    wxClouds.appendChild(c);
+  }
+  // sombras das nuvens passando sobre o lote da foto
+  cloudShadows.classList.toggle('rev', sx > 0);
+  cloudShadows.style.animationDuration = (heroGeom.imgW / ((4 + WX.wind * .45) * Math.abs(sx))).toFixed(1) + 's';
+}
+function heroWxLight(alt) {
+  const r = document.documentElement.style, over = WX.over;
+  const dusk = clamp(1 - Math.abs(alt - 2) / 9, 0, 1), night = clamp(-(alt + 1) / 6, 0, 1), sunUp = clamp((alt + 1) / 6, 0, 1);
+  r.setProperty('--clb', (lerp(1, .3, night) * (1 - .22 * over)).toFixed(3)); // nuvens brancas de dia, douradas no nascer e no pôr, escuras à noite
+  r.setProperty('--cls', (dusk * .62 * (1 - .7 * over)).toFixed(3));
+  r.setProperty('--clsat', (1 + dusk * 1.4 * (1 - over)).toFixed(2));
+  r.setProperty('--clh', (-14 * dusk).toFixed(1) + 'deg');
+  r.setProperty('--csh', (sunUp * clamp((WX.cover - .08) * 2.4, 0, 1) * (1 - over) * .8).toFixed(3));
+  r.setProperty('--fog', (WX.fog * .55).toFixed(3));
+  r.setProperty('--fogc', night > .5 ? '40,48,62' : '214,220,224');
+  rainRGB = night > .5 ? '165,182,210' : '226,233,242';
+}
+// chuva fina desenhada num canvas (só roda com o topo na tela)
+const rainCv = $('#wxRain'), rgx = rainCv.getContext('2d');
+let drops = [], rainRAF = 0, rainT = 0, heroOn = true, rainRGB = '226,233,242', flashT = 0;
+new IntersectionObserver(es => { heroOn = es[0].isIntersecting; if (heroOn) startRain(); }).observe(hero);
+function setupRain() {
+  const on = WX.rain > 0; rainCv.hidden = !on;
+  if (!on) { cancelAnimationFrame(rainRAF); rainRAF = 0; drops = []; return; }
+  const W = hero.clientWidth, H = hero.clientHeight, dpr = Math.min(devicePixelRatio || 1, 1.5);
+  rainCv.width = Math.round(W * dpr); rainCv.height = Math.round(H * dpr); rgx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const fine = WX.kind === 'garoa', n = Math.round((fine ? 320 : 200) * WX.rain * W * H / 1.3e6);
+  let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  drops = Array.from({ length: n }, () => ({ x: rnd() * W, y: rnd() * H, l: fine ? 5 + rnd() * 7 : 14 + rnd() * 18, v: fine ? 200 + rnd() * 150 : 780 + rnd() * 520, k: Math.floor(rnd() * 3) }));
+  if (reduced) drawRain(0); else startRain();
+}
+function startRain() { if (!rainRAF && drops.length && heroOn && !reduced) { rainT = 0; rainRAF = requestAnimationFrame(rainLoop); } }
+function drawRain(dt) {
+  const W = hero.clientWidth, H = hero.clientHeight, sl = clamp(windScreen() * WX.wind / 55, -.45, .45);
+  rgx.clearRect(0, 0, W, H); rgx.lineWidth = 1;
+  for (let k = 0; k < 3; k++) {
+    rgx.strokeStyle = `rgba(${rainRGB},${(.14 + k * .1).toFixed(2)})`; rgx.beginPath();
+    for (const d of drops) {
+      if (d.k !== k) continue;
+      d.y += d.v * dt; d.x += d.v * dt * sl;
+      if (d.y > H + d.l) { d.y = -d.l; d.x = Math.random() * W; }
+      if (d.x > W) d.x -= W; else if (d.x < 0) d.x += W;
+      rgx.moveTo(d.x, d.y); rgx.lineTo(d.x - sl * d.l, d.y - d.l);
+    }
+    rgx.stroke();
+  }
+}
+function rainLoop(t) { rainRAF = 0; if (!heroOn || !drops.length) return; const dt = rainT ? Math.min(.05, (t - rainT) / 1000) : 0; rainT = t; drawRain(dt); rainRAF = requestAnimationFrame(rainLoop); }
+function stormTick() { // relâmpago de vez em quando (nunca com "reduzir movimento")
+  clearTimeout(flashT); if (!WX.storm || reduced) return;
+  flashT = setTimeout(() => { if (heroOn) { const f = $('#wxFlash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); } stormTick(); }, 7000 + Math.random() * 11000);
+}
+
+window.JAX = { Sun, lightAt, CONFIG, weather: WX, paintCloud, currentDate: () => simMinutes === null ? new Date() : bahiaDate(simMinutes) };
 
 /* ---------- SCROLL SUAVE ---------- */
 let lenis = null;
@@ -287,32 +450,37 @@ const R = (x, y) => { const a = ROT * Math.PI / 180, dx = x - CX, dy = y - CY; r
 function buildMap() {
   const [cx0, cy0, cw, ch] = D.clip;
   const img = $('#planImg'); img.setAttribute('x', cx0); img.setAttribute('y', cy0); img.setAttribute('width', cw); img.setAttribute('height', ch);
-  // mar, areia e ondas no lado leste da orla
+  // mar, areia e restinga a leste da orla: cores chapadas até a aquarela (paintWash) ficar pronta
   const sea = $('#seaLayer'), [S0, S1] = D.coast, n = D.nrm;
   const len = Math.hypot(S1[0] - S0[0], S1[1] - S0[1]), cv = [(S1[0] - S0[0]) / len, (S1[1] - S0[1]) / len];
-  const P = (base, along, off) => [base[0] + cv[0] * along + n[0] * off, base[1] + cv[1] * along + n[1] * off];
-  const quad = (o1, o2) => [P(S0, -500, o1), P(S1, 500, o1), P(S1, 500, o2), P(S0, -500, o2)].map(p => p.join(',')).join(' ');
-  mk('polygon', { points: quad(0, 600), fill: '#CFE0DA' }, sea);
-  mk('polygon', { points: quad(1.5, 22), fill: '#EBDDBE' }, sea);
-  mk('polygon', { points: quad(20, 26), fill: '#E3EDE6', opacity: .8 }, sea);
-  for (let k = 0; k < 9; k++) {
-    const off = 34 + k * 13 + (k % 2) * 3, a = P(S0, -400, off), b = P(S1, 400, off);
-    let d = `M${a[0]},${a[1]}`; const N = 40;
-    for (let i = 1; i <= N; i++) { const t = i / N, x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), w = Math.sin(t * 60 + k) * 1.6; d += ` L${x + n[0] * w},${y + n[1] * w}`; }
-    mk('path', { d, class: 'wave', style: `animation:none` }, sea);
-  }
-  const mid = P([(S0[0] + S1[0]) / 2, (S0[1] + S1[1]) / 2], 0, 75);
-  const t = mk('text', { x: mid[0], y: mid[1], class: 'sea-text', transform: `rotate(${D.ang} ${mid[0]} ${mid[1]})` }, sea); t.textContent = 'OCEANO ATLÂNTICO';
+  const P = (along, off) => [S0[0] + cv[0] * along + n[0] * off, S0[1] + cv[1] * along + n[1] * off];
+  const quad = (o1, o2) => [P(-500, o1), P(len + 500, o1), P(len + 500, o2), P(-500, o2)].map(p => p.join(',')).join(' ');
+  mk('polygon', { points: quad(0, 600), fill: '#CFE0DA', class: 'flat' }, sea);
+  mk('polygon', { points: quad(1.5, 22), fill: '#EBDDBE', class: 'flat' }, sea);
+  mk('polygon', { points: quad(20, 26), fill: '#E3EDE6', opacity: .8, class: 'flat' }, sea);
+  // como nas cartas antigas: linhas d'água paralelas à costa, cada vez mais espaçadas mar adentro
+  const line = (off, amp, f, ph) => { let d = ''; const N = 72; for (let i = 0; i <= N; i++) { const t = i / N, p = P(-560 + (len + 1120) * t, off + (Math.sin(t * f + ph) + Math.sin(t * f * 2.3 + ph * 2) * .45) * amp); d += (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1); } return d; };
+  for (let k = 0, off = 25, gap = 2.3; k < 15; k++, off += gap, gap *= 1.18) mk('path', { d: line(off, .35 + k * .1, 19 + k * 3, k * 1.3), class: 'wline', 'stroke-opacity': (.5 * Math.pow(.85, k)).toFixed(3) }, sea);
+  mk('path', { d: line(22, .55, 27, .4), class: 'shore' }, sea);      // onde a água encontra a areia
+  mk('path', { d: line(1.5, .7, 15, 1.9), class: 'shore-in' }, sea);  // onde a areia encontra a restinga
+  const label = (txt, along, off, cls) => { const [x, y] = P(along, off).map(v => +v.toFixed(1)); const t = mk('text', { x, y, class: cls, transform: `rotate(${D.ang} ${x} ${y})` }, sea); t.textContent = txt; return t; };
+  label('Oceano Atlântico', len / 2, 80, 'sea-text');
+  label('Costa das Baleias', len / 2, 98, 'sea-text sm');
+  [.2, .86].forEach(k => { label('praia', len * k, 12, 'map-lab sand'); label('restinga', len * k, -15, 'map-lab green'); });
+  whale(sea, P(len * .76, 118));
   // lotes
   LOTS.forEach(L => {
     const pg = mk('polygon', { points: L.p, class: 'lot', tabindex: 0, role: 'button', 'aria-label': `Quadra ${L.q}, lote ${L.l}, ${nf.format(L.a)} metros quadrados` }, lotsLayer);
     pg.dataset.id = L.id; elById[L.id] = pg; L.el = pg;
     const tx = mk('text', { class: 'lot-label' }, labelLayer); tx.textContent = L.id; L.lab = tx;
   });
-  // bússola
+  // rosa dos ventos (gira junto com a planta: o N aponta sempre para o norte de verdade)
   const comp = document.createElement('div'); comp.className = 'compass-ui'; comp.setAttribute('aria-hidden', 'true');
-  comp.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="rgba(251,247,240,.92)" stroke="rgba(36,34,31,.15)"/><path d="M20 6l5 14h-10z" fill="#8A6A28"/><path d="M20 34l5-14h-10z" fill="#c9bfae"/><text x="20" y="5.2" text-anchor="middle" font-size="5" font-weight="800" fill="#24221F">N</text></svg>';
-  comp.style.cssText = 'position:absolute;left:.8rem;top:.8rem;width:44px;height:44px;transition:transform .6s';
+  let star = '';
+  [[9, 1.9, '#C9B48A', '#A39A8B', 1], [15, 3.4, '#B8913F', '#6E675D', 2], [23, 4.6, '#8A6A28', '#2C2925', 4]].forEach(([r, w, lt, dk, step], t) => {
+    for (let i = 0; i < 16; i++) { if (t === 0 ? i % 2 === 0 : t === 1 ? i % 4 !== 2 : i % 4 !== 0) continue; star += `<g transform="rotate(${i * 22.5})"><path d="M0 ${-r}L${w} 0H0Z" fill="${lt}"/><path d="M0 ${-r}L${-w} 0H0Z" fill="${dk}"/></g>`; }
+  });
+  comp.innerHTML = `<svg viewBox="-34 -34 68 68"><circle r="32" fill="rgba(251,247,240,.88)"/><circle r="31" fill="none" stroke="#2C2925" stroke-opacity=".55" stroke-width=".6"/><circle r="28.6" fill="none" stroke="#2C2925" stroke-opacity=".38" stroke-width="1.6" stroke-dasharray=".7 2.1"/><circle r="26.4" fill="none" stroke="#2C2925" stroke-opacity=".45" stroke-width=".5"/><circle r="10.5" fill="none" stroke="#8A6A28" stroke-opacity=".55" stroke-width=".5"/>${star}<circle r="2" fill="#F2EADA" stroke="#2C2925" stroke-width=".5"/><circle cy="-28.6" r="4.6" fill="#FBF7F0"/><text x="0" y="-28.4" text-anchor="middle" dominant-baseline="central" font-family="Instrument Serif, Georgia, serif" font-style="italic" font-size="9" fill="#2C2925">N</text></svg>`;
   wrap.appendChild(comp);
   orient();
 }
@@ -341,6 +509,15 @@ function setView(v) {
   svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
   wrap.classList.toggle('zoomed', FIT.w / v.w > 2.2);
   labelLayer.setAttribute('font-size', (v.w * 11 / Math.max(wrap.clientWidth, 1)).toFixed(3));
+  updScale(v);
+}
+const scaleEl = $('#mapScale');
+function updScale(v) { // escala gráfica: um comprimento redondo que caiba em ~130 px
+  if (!scaleEl) return;
+  const mpx = v.w * D.mpp / Math.max(wrap.clientWidth, 1);
+  let m = 10; for (const k of [10, 20, 25, 50, 100, 200, 250, 500]) if (k / mpx <= 132) m = k;
+  scaleEl.style.setProperty('--w', (m / mpx).toFixed(1) + 'px');
+  const sp = scaleEl.querySelectorAll('span'); sp[1].textContent = ni.format(m / 2); sp[2].textContent = ni.format(m) + ' m';
 }
 function animateView(to, dur = 650) {
   if (reduced) return setView(to);
@@ -445,6 +622,172 @@ function renderList() {
     card.appendChild(head()); list.forEach(L => card.appendChild(lotRow(L, true))); box.appendChild(card);
   }
 }
+/* ---------- mapa em aquarela: pintado uma vez, em código, quando o mapa se aproxima da tela ---------- */
+function whale(parent, [x, y]) { // baleia-jubarte a bico de pena; na temporada (julho a novembro) ela solta o borrifo
+  const g = mk('g', { class: 'whale', transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${D.ang}) scale(.24)` }, parent);
+  mk('title', {}, g).textContent = 'Baleia-jubarte: de julho a novembro elas passam pela Costa das Baleias, o litoral de Mucuri.';
+  const b = mk('g', { class: 'w-in' }, g);
+  mk('path', { class: 'w-body', d: 'M-42 2C-30-6 2-12 28-8C40-6 48-2 50 2C46 6 36 9 20 9C0 9-22 8-38 5Z' }, b);
+  mk('path', { class: 'w-body', d: 'M-40 3C-46-2-50-8-56-10C-52-4-52 0-48 3C-52 6-54 10-58 14C-50 12-44 8-40 4Z' }, b);
+  mk('path', { class: 'w-body', d: 'M16 8C10 16 0 22-10 24C-2 18 6 13 10 8Z' }, b); // nadadeira longa, a marca das jubartes
+  mk('path', { class: 'w-line', d: 'M-10-9C-7-13-4-13-2-10M30 6L46 4M28 4L44 2' }, b);
+  mk('circle', { cx: 38, cy: 0, r: .9, class: 'w-eye' }, b);
+  mk('path', { class: 'w-spout', d: 'M32-9C30-16 28-20 24-22M32-9C33-17 35-21 39-23M32-9L32-21' }, b);
+  mk('path', { class: 'w-sea', d: 'M-66 7C-58 4-50 10-42 7S-26 4-18 7-2 10 6 7 22 4 30 7 46 10 58 7' }, g);
+  const m = bahiaToday().m; if (m >= 7 && m <= 11) g.classList.add('season');
+}
+function paintWash() {
+  const img = $('#washImg'); if (!img || paintWash.done) return; paintWash.done = true;
+  const [S0, S1] = D.coast, n = D.nrm, len = Math.hypot(S1[0] - S0[0], S1[1] - S0[1]), cv = [(S1[0] - S0[0]) / len, (S1[1] - S0[1]) / len];
+  const S = innerWidth <= 760 ? 1 : 1.6, HALF = 640, x0 = CX - HALF, y0 = CY - HALF, W = Math.round(HALF * 2 * S);
+  const c = document.createElement('canvas'); c.width = c.height = W;
+  const g = c.getContext('2d'); if (!g) return;
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const X = x => (x - x0) * S, Y = y => (y - y0) * S;
+  const P = (a, o) => [S0[0] + cv[0] * a + n[0] * o, S0[1] + cv[1] * a + n[1] * o];
+  const vn = (t, k) => { const i = Math.floor(t), f = t - i, h = j => { const v = Math.sin(j * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); }; return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };
+  const A0 = -HALF * 1.7, A1 = len + HALF * 1.7;
+  const band = (o1, o2, m1, m2, k) => { // faixa paralela à costa, com a borda "escorrendo" como tinta
+    g.beginPath(); const N = 180;
+    const edge = (a, o, m, kk) => { const sc = 24 + m * 2.6; return o + ((vn(a / sc, kk) - .5) + (vn(a / (sc * .28), kk + 9) - .5) * (m > 8 ? .12 : .35)) * m; };
+    for (let i = 0; i <= N; i++) { const a = A0 + (A1 - A0) * i / N, p = P(a, edge(a, o1, m1, k)); i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])); }
+    for (let i = N; i >= 0; i--) { const a = A0 + (A1 - A0) * i / N, p = P(a, edge(a, o2, m2, k + 4)); g.lineTo(X(p[0]), Y(p[1])); }
+    g.closePath();
+  };
+  const poly = (pts, jit, k) => { g.beginPath(); pts.forEach(([x, y], i) => { const jx = (vn(i * .37, k) - .5) * jit, jy = (vn(i * .37, k + 5) - .5) * jit; i ? g.lineTo(X(x + jx), Y(y + jy)) : g.moveTo(X(x + jx), Y(y + jy)); }); g.closePath(); };
+  const wash = (col, alpha, draw, edge = .16, layers = 3) => { // camadas finas que se somam, como pigmento
+    g.fillStyle = g.strokeStyle = col; g.lineWidth = 2.4 * S; g.lineJoin = 'round';
+    for (let l = 0; l < layers; l++) { draw(l); g.globalAlpha = alpha / layers * (1.25 - l * .25); g.fill(); if (edge) { g.globalAlpha = edge / layers; g.stroke(); } }
+    g.globalAlpha = 1;
+  };
+  const dots = (count, oMin, oMax, rMin, rMax, col, aMin, aMax, bias = 1) => {
+    g.fillStyle = col;
+    for (let i = 0; i < count; i++) { const a = A0 + (A1 - A0) * rnd(), o = oMin + (oMax - oMin) * Math.pow(rnd(), bias), p = P(a, o); g.globalAlpha = aMin + (aMax - aMin) * rnd(); g.beginPath(); g.arc(X(p[0]), Y(p[1]), (rMin + (rMax - rMin) * rnd()) * S, 0, 6.283); g.fill(); }
+    g.globalAlpha = 1;
+  };
+  g.fillStyle = '#F2EADA'; g.fillRect(0, 0, W, W); // papel
+  g.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < 26; i++) { const x = rnd() * W, y = rnd() * W, r = (80 + rnd() * 260) * S, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(196,170,120,${(.05 + rnd() * .06).toFixed(3)})`); gr.addColorStop(1, 'rgba(196,170,120,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  wash('#E2D9B6', .55, l => band(-1500, -30, 0, 26, 3 + l), .1);                 // terra firme
+  D.roads.slice(1).forEach((b, i) => wash('#C9D4A2', .6, l => poly(b, 1.3, i * 7 + l), .22)); // quadras: jardins
+  wash('#A3BA86', .58, l => band(-31, 1.6, 10, 2.4, 20 + l), .24);               // restinga
+  dots(2100, -30, .5, .8, 2.1, '#6C8D59', .25, .55, .8);                          // moitas da restinga
+  dots(700, -28, 0, .5, 1.1, '#4F6F45', .2, .4);
+  wash('#EAD4A4', .85, l => band(1.2, 22.6, 1.6, 1.1, 30 + l), .2);              // areia
+  dots(3200, 2, 21.5, .22, .55, '#B79A62', .18, .4);                              // grãos de areia
+  wash('#C2DBD4', .82, l => band(21.6, 74, 1, 16, 40 + l), .12);                  // água rasa
+  wash('#A5C7C5', .55, l => band(46, 200, 18, 34, 50 + l), .08);                  // mais fundo
+  wash('#86B0B8', .5, l => band(150, 1500, 34, 0, 60 + l), 0);                    // mar aberto
+  const nz = document.createElement('canvas'); nz.width = nz.height = 128; const ng = nz.getContext('2d'), id = ng.createImageData(128, 128);
+  for (let i = 0; i < id.data.length; i += 4) { const v = 222 + rnd() * 33; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+  ng.putImageData(id, 0, 0); g.globalAlpha = .55; g.fillStyle = g.createPattern(nz, 'repeat'); g.fillRect(0, 0, W, W); // grão do papel
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  c.toBlob(bl => {
+    if (!bl) return;
+    img.addEventListener('load', () => { $$('#seaLayer .flat').forEach(e => e.remove()); wrap.classList.add('painted'); }, { once: true });
+    img.setAttribute('x', x0); img.setAttribute('y', y0); img.setAttribute('width', HALF * 2); img.setAttribute('height', HALF * 2);
+    img.setAttribute('href', URL.createObjectURL(bl));
+  }, 'image/jpeg', .86);
+}
+function initWash() {
+  const go = () => (window.requestIdleCallback || (f => setTimeout(f, 60)))(paintWash, { timeout: 1500 });
+  if (!('IntersectionObserver' in window)) return go();
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '1200px 0px' });
+  io.observe($('#lotes'));
+}
+
+/* ---------- o lote por dentro: frente para a rua, sol da manhã e da tarde, vento e retrato ---------- */
+// Histórias reais de cada lote ou quadra, quando o cliente mandar: { 'U-4': 'texto', U: 'texto da quadra' }. [A CONFIRMAR]
+const NOTAS = {};
+const BLOCKS = D.roads.slice(1);
+const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy; const t = l2 ? clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0; return Math.hypot(ax + t * dx - px, ay + t * dy - py); };
+const polyDist = (px, py, pl) => { let m = 1e9; for (let i = 0, j = pl.length - 1; i < pl.length; j = i++) m = Math.min(m, segDist(px, py, pl[j][0], pl[j][1], pl[i][0], pl[i][1])); return m; };
+const inPoly = (px, py, pl) => { let c = false; for (let i = 0, j = pl.length - 1; i < pl.length; j = i++) { const [xi, yi] = pl[i], [xj, yj] = pl[j]; if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c; } return c; };
+const brgOf = (x, y) => ((Math.atan2(-y, -x) * 180 / Math.PI) + 360) % 360; // vetor da planta -> rumo (norte = -x, leste = -y)
+const adiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+const SEA_B = brgOf(D.nrm[0], D.nrm[1]); // ~149°: para onde o bairro olha o mar
+function frontsOf(L) { // lados do lote que dão para a rua (arestas sobre a borda do quarteirão)
+  if (L.fr) return L.fr;
+  let blk = BLOCKS.find(b => inPoly(L.c[0], L.c[1], b)); const inside = !!blk;
+  if (!blk) { let bd = 1e9; BLOCKS.forEach(b => { const d = polyDist(L.c[0], L.c[1], b); if (d < bd) { bd = d; blk = b; } }); }
+  const cl = [];
+  let edges = streetEdges(L, blk);
+  if (!edges.length) edges = streetEdges(L, D.roads[0]);
+  edges.forEach(e => { const c = cl.find(c => adiff(brgOf(c.nx, c.ny), e.br) < 35); if (c) { c.nx += e.nx * e.len; c.ny += e.ny * e.len; c.len += e.len; } else cl.push({ nx: e.nx * e.len, ny: e.ny * e.len, len: e.len }); });
+  const dirs = cl.filter(c => c.len >= 2.5).sort((p, q) => q.len - p.len).map(c => brgOf(c.nx, c.ny));
+  // confiáveis: lotes dentro de um quarteirão da planta e os da Quadra U (frente para a avenida, mar nos fundos)
+  return L.fr = { dirs, edges, sure: dirs.length > 0 && (inside || L.q === 'U') };
+}
+function streetEdges(L, blk) {
+  const P = L.pts, edges = [];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < .2) continue;
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    if (polyDist(a[0], a[1], blk) > 1.6 || polyDist(b[0], b[1], blk) > 1.6 || polyDist(mx, my, blk) > 1.6) continue;
+    let nx = b[1] - a[1], ny = a[0] - b[0]; const nl = Math.hypot(nx, ny); nx /= nl; ny /= nl;
+    if ((mx - L.c[0]) * nx + (my - L.c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    edges.push({ a, b, len, nx, ny, br: brgOf(nx, ny) });
+  }
+  return edges;
+}
+function sunToday() { // caminho do sol de hoje em Mucuri
+  const day = bahiaToday().d; if (sunToday.c && sunToday.c.day === day) return sunToday.c;
+  const at = m => Sun.position(bahiaDate(m), CONFIG.lat, CONFIG.lng), pts = [];
+  for (let m = 240; m <= 1200; m += 6) { const p = at(m); if (p.altitude > -.6) pts.push({ m, alt: p.altitude, az: p.bearing }); }
+  const t = Sun.times(bahiaDate(720), CONFIG.lat, CONFIG.lng), minOf = d => (d - bahiaDate(0)) / 6e4;
+  const noon = pts.reduce((a, b) => b.alt > a.alt ? b : a), rise = minOf(t.sunrise), set = minOf(t.sunset);
+  return sunToday.c = { day, pts, noonM: noon.m, rise: t.sunrise, set: t.sunset, riseAz: at(rise).bearing, setAz: at(set).bearing, am: at(rise + 150).bearing, pm: at(set - 150).bearing };
+}
+const REL = { frente: 'Na frente do lote', fundos: 'Nos fundos', lateral: 'Na lateral' };
+const sunRel = (az, dirs) => !dirs.length ? null : dirs.some(f => adiff(az, f) < 60) ? 'frente' : adiff(az, (dirs[0] + 180) % 360) < 60 ? 'fundos' : 'lateral';
+function windLine() {
+  if (!WX.ok) return '';
+  const pre = WX.live ? 'Vento agora' : 'Vento na simulação', d = adiff(WX.dir, SEA_B);
+  if (WX.wind < 3) return pre + ': quase parado.';
+  return `${pre}: ${compassWord(WX.dir)}, ${Math.round(WX.wind)} km/h. ${d < 60 ? 'Vem do mar.' : d < 120 ? 'Sopra ao longo da praia.' : 'Vem do continente.'}`;
+}
+function portraitOf(L) { // só com os números da planta
+  const out = [], N = LOTS.length, ar = 1 + LOTS.filter(o => o.a > L.a).length, inQ = LOTS.filter(o => o.q === L.q);
+  if (L.q === 'U') out.push('Fica na Quadra U, a primeira quadra do mar.');
+  const tie = arr => arr.filter(o => o.a === L.a).length > 1;
+  if (ar === 1 && !tie(LOTS)) out.push(`É o maior dos ${N} lotes livres.`);
+  else if (ar <= 10) out.push(`Está entre os 10 maiores dos ${N} lotes livres.`);
+  else if (inQ.length > 1 && L.a >= Math.max(...inQ.map(o => o.a)) && !tie(inQ)) out.push(`É o maior lote livre da Quadra ${L.q}.`);
+  if (L.pos === 'Esquina') out.push('De esquina, com duas frentes de rua.');
+  else if (L.pos === 'Cul-de-sac') out.push('Fica numa rua sem saída.');
+  const min = Math.max(1, Math.ceil(L.dist / 80));
+  out.push(`A orla fica a uns ${min} ${min === 1 ? 'minuto' : 'minutos'} a pé.`);
+  return out.join(' ');
+}
+function drawSunMap(L, fr, sd) { // carta solar: o lote com o norte para cima e o caminho do sol de hoje
+  const el = $('#dSunMap'); el.textContent = '';
+  const C = 70, Rs = 56, pol = (az, alt) => { const r = Rs * (1 - Math.max(0, alt) / 90), a = az * Math.PI / 180; return [C + Math.sin(a) * r, C - Math.cos(a) * r]; };
+  const f1 = v => v.toFixed(1);
+  mk('circle', { cx: C, cy: C, r: Rs, class: 'sm-sky' }, el);
+  [30, 60].forEach(h => mk('circle', { cx: C, cy: C, r: Rs * (1 - h / 90), class: 'sm-ring' }, el));
+  const [ax, ay] = pol(SEA_B - 30, 0), [bx, by] = pol(SEA_B + 30, 0);
+  mk('path', { d: `M${f1(ax)},${f1(ay)}A${Rs},${Rs} 0 0 1 ${f1(bx)},${f1(by)}`, class: 'sm-sea' }, el);
+  const mt = mk('text', { x: f1(C + Math.sin(SEA_B * Math.PI / 180) * (Rs - 8)), y: f1(C - Math.cos(SEA_B * Math.PI / 180) * (Rs - 8)), class: 'sm-mar' }, el); mt.textContent = 'mar';
+  [['N', 0], ['L', 90], ['S', 180], ['O', 270]].forEach(([t, b]) => { const a = b * Math.PI / 180; mk('text', { x: f1(C + Math.sin(a) * (Rs + 7.5)), y: f1(C - Math.cos(a) * (Rs + 7.5)), class: 'sm-card' }, el).textContent = t; });
+  const cx = L.c[0], cy = L.c[1], tr = ([px, py]) => [-(py - cy), px - cx]; // norte para cima, leste à direita
+  const pts = L.pts.map(tr), k = 17 / Math.max(...pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+  mk('polygon', { points: pts.map(([x, y]) => f1(C + x * k) + ',' + f1(C + y * k)).join(' '), class: 'sm-lot' }, el);
+  if (fr.sure) fr.edges.forEach(e => { const [x1, y1] = tr(e.a), [x2, y2] = tr(e.b); mk('line', { x1: f1(C + x1 * k), y1: f1(C + y1 * k), x2: f1(C + x2 * k), y2: f1(C + y2 * k), class: 'sm-street' }, el); });
+  const path = arr => arr.map((p, i) => (i ? 'L' : 'M') + pol(p.az, p.alt).map(f1).join(',')).join('');
+  mk('path', { d: path(sd.pts.filter(p => p.m <= sd.noonM)), class: 'sm-am' }, el);
+  mk('path', { d: path(sd.pts.filter(p => p.m >= sd.noonM)), class: 'sm-pm' }, el);
+  const now = Sun.position(simMinutes === null ? new Date() : bahiaDate(simMinutes), CONFIG.lat, CONFIG.lng);
+  if (now.altitude > 0) { const [x, y] = pol(now.bearing, now.altitude); mk('circle', { cx: f1(x), cy: f1(y), r: 8, fill: 'url(#sunGlow)' }, el); mk('circle', { cx: f1(x), cy: f1(y), r: 3.2, class: 'sm-sun' }, el); }
+  el.setAttribute('aria-label', `Caminho do sol hoje sobre o lote ${L.id}: nasce às ${fmtHM(sd.rise)} no ${compassFine(sd.riseAz)} e se põe às ${fmtHM(sd.set)} no ${compassFine(sd.setAz)}.`);
+}
+function lotSun(L) {
+  const fr = frontsOf(L), sd = sunToday(), dirs = fr.sure ? fr.dirs : [];
+  const txt = az => { const r = sunRel(az, dirs); return (r ? REL[r] + ', vindo' : 'Vindo') + ' do ' + compassFine(az) + '.'; };
+  $('#dAM').textContent = txt(sd.am); $('#dPM').textContent = txt(sd.pm);
+  $('#dKeyStreet').hidden = !fr.sure;
+  drawSunMap(L, fr, sd);
+  const w = windLine(), we = $('#dWind'); we.hidden = !w; we.textContent = w;
+}
 function drawRay(id) {
   rayLayer.textContent = '';
   const L = byId[id], sr = nextSunrise(), pos = Sun.position(sr.when, CONFIG.lat, CONFIG.lng), b = pos.bearing * Math.PI / 180;
@@ -467,6 +810,9 @@ function select(id, fly) {
   $('#dArea').textContent = `${nf.format(L.a)} m²`;
   $('#dPos').textContent = L.q === 'U' ? (L.pos === 'A consultar' ? 'Frente mar' : `Frente mar · ${L.pos}`) : L.pos;
   $('#dDist').textContent = `≈ ${L.dist} m`;
+  $('#dPortrait').textContent = portraitOf(L);
+  lotSun(L);
+  const nota = NOTAS[L.id] || NOTAS[L.q]; $('#dStory').hidden = !nota; if (nota) $('#dStoryText').textContent = nota;
   $('#dSun').textContent = `Daqui, o sol nasce ${sr.label} às ${fmtHM(sr.when)}, na direção ${compassFine(bearing)}, sobre o mar. O raio dourado no mapa mostra o caminho da luz.`;
   const a = $('.js-wa-lot'); a.href = wa(lotMsg(L));
   a.textContent = s === 'sold' ? 'Avise-me de lotes parecidos' : 'Quero saber o valor';
@@ -541,10 +887,11 @@ addEventListener('storage', e => { if (e.key === SKEY) { STATUS = loadStatus(); 
 
 /* ---------- INIT ---------- */
 initHero(); initWa(); initCounters();
-buildMap(); initPanZoom(); initMapUI(); paint(); initVisit(); initPanel();
+buildMap(); initWash(); initPanZoom(); initMapUI(); paint(); initVisit(); initPanel();
 caps.forEach(c => { const h = c.querySelector('h2'); const words = h.textContent.split(' ');
   h.setAttribute('aria-label', h.textContent); h.textContent = '';
   words.forEach((w, i) => { const o = document.createElement('span'); o.className = 'w'; o.setAttribute('aria-hidden', 'true'); const s = document.createElement('span'); s.textContent = w; s.style.transitionDelay = (i * .07) + 's'; o.appendChild(s); h.appendChild(o); if (i < words.length - 1) h.appendChild(document.createTextNode(' ')); }); });
 for (let i = 0; i < 40; i++) hudTicks.appendChild(document.createElement('i'));
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
+loadWeather(); setInterval(() => { if (!document.hidden) loadWeather(); }, WX_TTL + 3e4);
 })();

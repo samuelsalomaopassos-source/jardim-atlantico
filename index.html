@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6p13ug9Y/2TWPZMF0aIT0xv2TqxNkp62hhuZFDN2uAM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6p13ug9Y/2TWPZMF0aIT0xv2TqxNkp62hhuZFDN2uAM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261207b">
+<link rel="stylesheet" href="styles.css?v=20261211">
 </head>
 <body>
 
@@ -46,11 +46,16 @@
   <div class="sky" id="sky"></div>
   <div class="stars" id="stars" aria-hidden="true"></div>
   <div class="sun" id="sun" aria-hidden="true"></div>
+  <div class="wx-clouds" id="wxClouds" aria-hidden="true"></div>
   <div class="hero-photo" id="heroPhoto">
     <img src="assets/9e840cff.webp" alt="Vista aérea de um lote livre do Jardim Atlântico, de frente para o mar" width="1600" height="1200" fetchpriority="high">
+    <div class="cloud-shadows" id="cloudShadows" aria-hidden="true"></div>
     <div class="photo-tint"></div>
     <div class="lights" id="heroLights" aria-hidden="true"></div>
   </div>
+  <div class="wx-fog" aria-hidden="true"></div>
+  <canvas class="wx-rain" id="wxRain" aria-hidden="true" hidden></canvas>
+  <div class="wx-flash" id="wxFlash" aria-hidden="true"></div>
   <div class="hero-shade"></div>
 
   <div class="horizon" id="horizon" aria-hidden="true">
@@ -73,6 +78,7 @@
       <span id="clockLabel">Agora em Mucuri</span>
       <b id="clockTime">--:--</b>
     </div>
+    <p class="wx" id="wx" hidden><span class="wx-ico" id="wxIco"></span><span id="wxText"></span></p>
     <svg class="solar-arc" id="solarArc" viewBox="0 0 280 100" role="slider" tabindex="0" aria-label="Arraste o sol para ver o residencial em outra hora" aria-valuemin="0" aria-valuemax="1439">
       <defs><clipPath id="above"><rect x="0" y="0" width="280" height="62"/></clipPath><clipPath id="below"><rect x="0" y="62" width="280" height="40"/></clipPath></defs>
       <path id="arcBelow" class="arc-below" clip-path="url(#below)"/>
@@ -132,15 +138,17 @@
 <section class="maquete" id="maquete" aria-label="Maquete 3D do residencial">
   <div class="mq-stage">
     <canvas id="mq" aria-label="Maquete 3D do Residencial Jardim Atlântico com os lotes livres em dourado"></canvas>
+    <div class="mq-mist" aria-hidden="true"></div>
     <div class="mq-shade"></div>
     <div class="mq-caps">
-      <div class="mq-cap" data-i="0"><span class="cap-n">A planta, viva</span><h2>Cada rua no<br><em>lugar certo.</em></h2><p>Esta maquete foi montada a partir da planta oficial. Ruas, quadras e orla estão nas posições reais, e os 89 lotes livres brilham em dourado.</p></div>
-      <div class="mq-cap" data-i="1"><span class="cap-n">Pela rua</span><h2>Chegando<br><em>em casa.</em></h2><p>É assim que você entra no bairro: rua pronta, casas de pé dos dois lados e os lotes livres esperando no caminho até o mar.</p></div>
-      <div class="mq-cap" data-i="2"><span class="cap-n">Quadra U</span><h2>A primeira<br><em>quadra do mar.</em></h2><p>No fim da rua, a vista abre. São 13 lotes de 800 m², entre a vegetação de restinga e a faixa de areia.</p></div>
-      <div class="mq-cap" data-i="3"><span class="cap-n">Em relevo</span><h2>O bairro<br><em>inteiro.</em></h2><p>Entre casas já construídas há lotes de 456 a 1.083 m². 53 deles são de esquina.</p></div>
-      <div class="mq-cap" data-i="4"><span class="cap-n">Vista de cima</span><h2>Agora,<br><em>escolha o seu.</em></h2><p>Daqui de cima, a maquete vira o mapa interativo logo abaixo.</p></div>
+      <div class="mq-cap" data-i="0"><span class="cap-n">Mucuri, agora</span><h2>Acima das<br><em>nuvens.</em></h2><p id="mqWx">A luz desta maquete é a de Mucuri neste momento: o sol está onde ele está agora.</p></div>
+      <div class="mq-cap" data-i="1"><span class="cap-n">A planta, viva</span><h2>Cada rua no<br><em>lugar certo.</em></h2><p>Esta maquete foi montada a partir da planta oficial. Ruas, quadras e orla estão nas posições reais, e os 89 lotes livres brilham em dourado.</p></div>
+      <div class="mq-cap" data-i="2"><span class="cap-n">Pela rua</span><h2>Chegando<br><em>em casa.</em></h2><p>É assim que você entra no bairro: rua pronta, casas de pé dos dois lados e os lotes livres esperando no caminho até o mar.</p></div>
+      <div class="mq-cap" data-i="3"><span class="cap-n">Quadra U</span><h2>A primeira<br><em>quadra do mar.</em></h2><p>No fim da rua, a vista abre. São 13 lotes de 800 m², entre a vegetação de restinga e a faixa de areia.</p></div>
+      <div class="mq-cap" data-i="4"><span class="cap-n">Em relevo</span><h2>O bairro<br><em>inteiro.</em></h2><p>Entre casas já construídas há lotes de 456 a 1.083 m². 53 deles são de esquina.</p></div>
+      <div class="mq-cap" data-i="5"><span class="cap-n">Vista de cima</span><h2>Agora,<br><em>escolha o seu.</em></h2><p>Daqui de cima, a maquete vira o mapa interativo logo abaixo.</p></div>
     </div>
-    <p class="mq-note">Maquete ilustrativa. Casas e vegetação são representações artísticas; ruas, quadras, orla e lotes seguem a planta.</p>
+    <p class="mq-note">Maquete ilustrativa. Casas e vegetação são representações artísticas; ruas, quadras, orla e lotes seguem a planta. O céu segue a hora e o tempo de agora em Mucuri.</p>
     <div class="mq-bar" aria-hidden="true"><i></i></div>
     <div class="mq-fade" aria-hidden="true"></div>
   </div>
@@ -151,7 +159,7 @@
   <div class="sec-head">
     <p class="eyebrow">Planta viva</p>
     <h2>Escolha o seu lote.</h2>
-    <p>Os lotes dourados estão livres. Toque em um para ver a metragem, a posição na quadra, a distância até a orla e a hora em que o sol nasce ali.</p>
+    <p>Os lotes dourados estão livres. Toque em um para ver a metragem, a distância até a orla, de que lado bate o sol da manhã e o da tarde, e o vento que sopra lá agora.</p>
   </div>
 
   <div class="filters" role="group" aria-label="Filtros">
@@ -181,6 +189,7 @@
           <linearGradient id="rayGrad" x1="0" x2="1"><stop offset="0" stop-color="#e9a73b" stop-opacity=".95"/><stop offset="1" stop-color="#e9a73b" stop-opacity="0"/></linearGradient>
         </defs>
         <g id="rot">
+          <image id="washImg" preserveAspectRatio="none"/>
           <g id="seaLayer"></g>
           <image id="planImg" href="assets/planta.webp" preserveAspectRatio="none"/>
           <g id="lotsLayer"></g>
@@ -198,6 +207,7 @@
         <span><i class="lg-rs"></i>Reservado</span>
         <span><i class="lg-sd"></i>Vendido</span>
       </div>
+      <div class="map-scale" id="mapScale" aria-hidden="true"><div class="sc-bar"><i></i><i></i></div><div class="sc-lab"><span>0</span><span></span><span></span></div></div>
       <div class="tip" id="tip" role="status"></div>
     </div>
 
@@ -205,7 +215,7 @@
       <div class="drawer-empty" id="drawerEmpty">
         <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="36" r="11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 40h48M14 47h36M22 54h20" stroke="currentColor" stroke-width="2" fill="none"/><path d="M32 12v8M14 20l5 5M50 20l-5 5" stroke="currentColor" stroke-width="2"/></svg>
         <p>Toque em um lote dourado no mapa.</p>
-        <small>Dica: no lote escolhido aparece um raio de luz na direção em que o sol nasce amanhã.</small>
+        <small>Dica: no lote escolhido aparece um raio de luz na direção em que o sol nasce, e a ficha desenha o caminho do sol de hoje sobre ele.</small>
       </div>
       <div class="drawer-body" id="drawerBody" hidden>
         <button class="drawer-close" id="drawerClose" aria-label="Fechar">×</button>
@@ -217,6 +227,18 @@
           <div><dt>Posição</dt><dd id="dPos"></dd></div>
           <div><dt>Até a orla</dt><dd id="dDist"></dd></div>
         </dl>
+        <p class="portrait" id="dPortrait"></p>
+        <div class="sunbox">
+          <svg class="sunmap" id="dSunMap" viewBox="0 0 140 140" role="img" aria-label="Caminho do sol de hoje sobre o lote"></svg>
+          <div class="sunlines">
+            <p class="sl-t">O sol de hoje neste lote</p>
+            <p><b class="k-am">Manhã</b> <span id="dAM"></span></p>
+            <p><b class="k-pm">Tarde</b> <span id="dPM"></span></p>
+            <p class="sl-key"><span id="dKeyStreet"><i class="k-st"></i>rua</span> <span><i class="k-sea"></i>mar</span></p>
+          </div>
+        </div>
+        <p class="wind" id="dWind" hidden></p>
+        <div class="story" id="dStory" hidden><p class="sl-t">A história deste pedaço</p><p id="dStoryText"></p></div>
         <div class="sunrise">
           <svg viewBox="0 0 40 24" aria-hidden="true"><path d="M2 20h36" stroke="currentColor" stroke-width="1.6"/><path d="M10 20a10 10 0 0 1 20 0" fill="currentColor" opacity=".9"/></svg>
           <p id="dSun"></p>
@@ -226,7 +248,7 @@
           <a class="btn btn-gold js-wa-lot" href="#" target="_blank" rel="noopener noreferrer">Quero saber o valor</a>
           <button class="btn btn-ghost-ink" id="dVisit">Agendar visita a este lote</button>
         </div>
-        <p class="fine">Distância aproximada, medida na planta até a linha da orla. A área disponível não corresponde necessariamente à área edificável autorizada.</p>
+        <p class="fine">Distância aproximada, medida na planta até a linha da orla; o tempo a pé considera 80 m por minuto. O sol e o vento são calculados para hoje em Mucuri. A área disponível não corresponde necessariamente à área edificável autorizada.</p>
       </div>
     </aside>
   </div>
@@ -294,7 +316,7 @@
     <b>Residencial Jardim Atlântico</b>
     <span>Condomínio Bahia Sul · Mucuri • Bahia</span>
   </div>
-  <p>Dados do relatório de disponibilidade v2026.11.25. Metragens individuais de 456,00 m² a 1.083,00 m². A disponibilidade pode mudar sem aviso; confirme com a equipe de vendas.</p>
+  <p>Dados do relatório de disponibilidade v2026.11.25. Metragens individuais de 456,00 m² a 1.083,00 m². A disponibilidade pode mudar sem aviso; confirme com a equipe de vendas. Tempo em Mucuri: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0).</p>
   <button class="foot-link" id="openPanel">Área do corretor</button>
 </footer>
 
@@ -323,8 +345,8 @@
 
 <script src="vendor/lenis.min.js" defer></script>
 <script src="data.js?v=20261207" defer></script>
-<script src="app.js?v=20261207" defer></script>
+<script src="app.js?v=20261211" defer></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<script type="module" src="maquete.js?v=20261207"></script>
+<script type="module" src="maquete.js?v=20261211"></script>
 </body>
 </html>
