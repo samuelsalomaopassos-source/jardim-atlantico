@@ -47,7 +47,17 @@ const Sun = (() => {
     const Jset = J2000 + a + 0.0053 * Math.sin(m) - 0.0069 * Math.sin(2 * l);
     return { sunrise: fromJ(Jnoon - (Jset - Jnoon)), sunset: fromJ(Jset), noon: fromJ(Jnoon) };
   }
-  return { position, times };
+  function moon(date, lat, lng) { // posição e fase da lua (mesmo algoritmo)
+    const lw = rad * -lng, phi = rad * lat, d = days(date);
+    const Lm = rad * (218.316 + 13.176396 * d), Mm = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.22935 * d);
+    const l = Lm + rad * 6.289 * Math.sin(Mm), b = rad * 5.128 * Math.sin(F), dist = 385001 - 20905 * Math.cos(Mm);
+    const mra = ra(l, b), mde = dec(l, b), H = sid(d, lw) - mra;
+    const sl = L(M(d)), sra = ra(sl, 0), sde = dec(sl, 0);
+    const ph = Math.acos(Math.sin(sde) * Math.sin(mde) + Math.cos(sde) * Math.cos(mde) * Math.cos(sra - mra));
+    const inc = Math.atan2(149598000 * Math.sin(ph), dist - 149598000 * Math.cos(ph));
+    return { altitude: alt(H, phi, mde) / rad, bearing: (az(H, phi, mde) / rad + 180 + 360) % 360, fraction: (1 + Math.cos(inc)) / 2 };
+  }
+  return { position, times, moon };
 })();
 const compassWord = b => ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'][Math.round(b / 45) % 8];
 const compassFine = b => ['norte', 'norte-nordeste', 'nordeste', 'leste-nordeste', 'leste', 'leste-sudeste', 'sudeste', 'sul-sudeste', 'sul', 'sul-sudoeste', 'sudoeste', 'oeste-sudoeste', 'oeste', 'oeste-noroeste', 'noroeste', 'norte-noroeste'][Math.round(b / 22.5) % 16];
@@ -83,6 +93,7 @@ const hero = $('#hero'), heroPhoto = $('#heroPhoto'), sunEl = $('#sun'), sky = $
 let simMinutes = null; // null = ao vivo
 let heroGeom = { top: 0, imgW: 0, imgH: 0, horizon: 0, left: 0 };
 const CAM_BEARING = 149, H_FOV = 115; // a foto do lote olha para o mar (~149°)
+const HERO_LIGHTS = [[6, 80], [12, 73], [19, 77], [27, 83], [16, 88], [33, 72], [3, 90], [24, 69], [68, 76], [75, 81], [82, 74], [89, 79], [94, 72], [79, 89], [91, 88], [86, 84], [97, 82], [62, 84]]; // janelas das casas da foto
 
 function layoutHero() {
   const H = hero.clientHeight, W = hero.clientWidth;
@@ -102,6 +113,10 @@ function applyLight(date) {
   r.setProperty('--ov', rgb(L.ov)); r.setProperty('--ovo', (L.ovo * (1 - .4 * over)).toFixed(3));
   r.setProperty('--ovm', pos.altitude < -1 ? 'multiply' : 'soft-light');
   r.setProperty('--lights', L.lights.toFixed(2)); r.setProperty('--starsO', (L.stars * (1 - .9 * WX.cover)).toFixed(2));
+  // "O lugar": a noite fica azul de fim de tarde, sem apagar as fotos (as janelas acendem por cima)
+  r.setProperty('--vb', (lerp(L.b, 1, .55) * (1 - .15 * over - .05 * WX.rain)).toFixed(3)); r.setProperty('--vs', (lerp(L.s, 1, .1) * (1 - .3 * over)).toFixed(3));
+  r.setProperty('--vov', rgb(L.ov.map((v, j) => Math.round(lerp(v, [100, 130, 200][j], L.lights * .85))))); r.setProperty('--vovo', (lerp(L.ovo * .8, .66, L.lights) * (1 - .3 * over)).toFixed(3));
+  r.setProperty('--vlift', (L.lights * .3).toFixed(3));
   // sol sobre o mar (só de manhã, quando está à frente da câmera)
   const g = heroGeom, rel = pos.bearing - CAM_BEARING;
   const inFront = Math.abs(rel) < 70 && pos.altitude > -4 && pos.altitude < 32;
@@ -114,6 +129,7 @@ function applyLight(date) {
   const top = greyMix(L.top, over * .72), hor = greyMix(L.hor, over * .78);
   sky.style.background = `radial-gradient(60% 40% at ${glowX}% ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, rgba(255,190,110,${glowA.toFixed(2)}), transparent 70%), linear-gradient(180deg, ${rgb(top)} 0%, ${rgb(hor)} ${(g.horizon / hero.clientHeight * 100).toFixed(1)}%, ${rgb(hor)} 100%)`;
   heroWxLight(pos.altitude);
+  vooSky(date, pos, over);
   return pos;
 }
 
@@ -168,7 +184,7 @@ function updateClock() {
 }
 function initHero() {
   const L = $('#heroLights');
-  [[6, 80], [12, 73], [19, 77], [27, 83], [16, 88], [33, 72], [3, 90], [24, 69], [68, 76], [75, 81], [82, 74], [89, 79], [94, 72], [79, 89], [91, 88], [86, 84], [97, 82], [62, 84]].forEach(([x, y], i) => {
+  HERO_LIGHTS.forEach(([x, y], i) => {
     const s = document.createElement('i'); s.style.left = x + '%'; s.style.top = y + '%'; s.style.animationDelay = (i * .37) + 's'; L.appendChild(s);
   });
   initArc(); layoutHero(); updateClock();
@@ -347,7 +363,7 @@ if (window.Lenis && !reduced) {
 
 /* ---------- NAV + VOO (rolo de filme horizontal) ---------- */
 const nav = $('#nav'), voo = $('#voo'), film = $('#film'), panels = $$('.reel'), frames = panels.map(p => p.querySelector('.frame')), caps = $$('.cap'), bar = $('.voo-progress i');
-const steps = $$('.voo-steps li'), hudAlt = $('#hudAlt'), hudHdg = $('#hudHdg'), hudTicks = $('#hudTicks');
+const steps = $$('.voo-steps li'), mini = $('#mini'), miniDir = $('#miniDir');
 $$('.reel .pin').forEach(el => el.style.setProperty('--k', el.dataset.k || 0));
 let filmGeo = null, vel = 0, lastY = scrollY, lastT = performance.now(), skewRAF = 0, active = -1, vooStuck = false;
 function measureFilm() {
@@ -376,6 +392,7 @@ function placePins(pn) { // decide o lado de cada etiqueta e esconde pontos fora
   // a etiqueta não pode cair em cima do título nem do texto; em cima do número grande, o número se apaga
   const box = e => { const k = e.getBoundingClientRect(); return { l: k.left - pad, t: k.top - pad, r: k.right + pad, b: k.bottom + pad }; };
   const text = [...pn.querySelectorAll('.cap h2, .cap p')].map(box), num = pn.querySelector('.reel-num'), numB = num ? [box(num)] : [];
+  if (mini && mini.offsetParent) text.push(box(mini)); // nem embaixo do mapa do drone
   const hit = (e, list) => { const a = e.getBoundingClientRect(); return list.some(k => a.left < k.r && a.right > k.l && a.top < k.b && a.bottom > k.t); };
   let soft = false;
   pn.querySelectorAll('.pin').forEach(el => {
@@ -407,10 +424,7 @@ function onScroll() {
   // quando a seção encaixa na tela, as etiquetas são conferidas de novo (ao entrar, as de baixo ainda estavam fora da tela)
   const stuck = r.top <= 1 && r.bottom >= innerHeight - 1;
   if (stuck !== vooStuck) { vooStuck = stuck; if (stuck && active >= 0) placePins(panels[active]); }
-  const alt = Math.round(lerp(180, 18, p)), hdg = String(Math.round((340 + 55 * p) % 360)).padStart(3, '0');
-  if (hudAlt.textContent != alt) hudAlt.textContent = alt;
-  if (hudHdg.textContent != hdg) hudHdg.textContent = hdg;
-  hudTicks.style.transform = `translateY(${(-((180 - alt) * 2.2) % 100 - 25).toFixed(1)}px)`;
+  miniFrame(p);
   bar.style.width = (p * 100).toFixed(1) + '%';
   if (!skewRAF && Math.abs(vel) > .5) skewRAF = requestAnimationFrame(settle);
 }
@@ -421,6 +435,109 @@ function settle() { // a inclinação do rolo volta ao normal quando o scroll pa
   if (Math.abs(vel) > .3) skewRAF = requestAnimationFrame(settle); else vel = 0;
 }
 addEventListener('resize', () => { filmGeo = null; active = -1; onScroll(); });
+
+/* ---------- O LUGAR: o céu de agora em cada foto e o mapa do drone ----------
+   Rumo, campo de visão, horizonte (% da altura) e ponto de cada foto na planta foram estimados olhando as fotos
+   [A CONFIRMAR]. at = [ao longo da orla a partir da ponta nordeste, em direção ao mar], em pixels da planta. */
+const VCAM = [
+  { brg: 261, fov: 72, vf: 57, hz: 8.3, sea: [0, 20], seaB: 62, at: [-214, -45], far: 1, towns: [[20, 11.6, 36.7, 15.6], [56, 12, 97, 15]] },
+  { brg: 285, fov: 72, vf: 57, hz: 2.9, sea: null, at: [198, 64], far: 1 },
+  { brg: 149, fov: 115, vf: 60, hz: 5.8, sea: [0, 100], seaB: 38, at: [250, -85], far: 0 },
+];
+const WINDOWS = [ // janelas que acendem à noite, nas casas achadas pela cor dos telhados de cada foto
+  [[35.5,49],[68.4,42.7],[59,53.1],[29.3,35.4],[61.3,35.4],[37.9,53.1],[65.2,59.4],[68.4,37.5],[54.3,53.1],[51.2,49],[71.5,39.6],[58.2,26],[73,43.8],[54.3,58.3],[37.1,56.3],[40.2,58.3],[69.9,45.8],[80.9,47.9],[44.9,52.1],[49.6,45.8],[48.8,51],[42.6,32.3],[71.5,46.9],[52,52.1],[51.2,38.5],[37.1,50],[52.7,45.8],[51.2,57.3],[38.7,55.2],[57.4,33.3],[40.2,32.3],[83.2,46.9],[59.8,34.4],[56.6,52.1],[69.1,39.6],[55.1,46.9],[99.6,49],[27.7,26],[30.1,50],[98,47.9],[55.9,57.3],[30.9,41.7],[63.7,58.3],[36.3,52.1],[28.5,28.1],[35.5,32.3],[34,55.2],[44.9,34.4],[46.5,51],[45.7,31.3],[48.8,36.5],[47.3,45.8],[51.2,35.4],[27.7,34.4],[64.5,37.5],[33.2,50],[36.3,59.4],[57.4,61.5],[62.1,59.4],[84.8,47.9],[37.9,58.3],[27.7,39.6],[70.7,37.5],[49.6,58.3],[47.3,42.7],[31.6,39.6],[75.4,46.9],[57.4,58.3]],
+  [[85.5,27.1],[69.1,28.1],[46.5,30.2],[36.3,19.8],[98.8,46.9],[52.7,19.8],[98.8,32.3],[52.7,25],[86.3,20.8],[84.8,39.6],[50.4,17.7],[73.8,29.2],[63.7,22.9],[44.9,20.8],[48,25],[71.5,30.2],[77,29.2],[93.4,27.1],[66,22.9],[87.9,34.4],[41,19.8],[32.4,21.9],[82.4,41.7],[27.7,25],[12.1,21.9],[50.4,33.3],[40.2,27.1],[52.7,32.3],[97.3,44.8],[78.5,25],[56.6,32.3],[99.6,42.7],[50.4,25],[41.8,22.9],[62.9,27.1],[60.5,24],[16,22.9],[23,25],[85.5,32.3],[65.2,26],[83.2,29.2],[94.9,31.3],[44.1,15.6],[36.3,28.1],[72.3,27.1],[88.7,31.3],[98.8,29.2],[30.1,19.8],[48,32.3],[51.2,21.9],[38.7,20.8],[67.6,26],[66,18.8],[30.1,25],[84,21.9],[79.3,30.2],[55.1,25]],
+  HERO_LIGHTS, // a foto 3 é a mesma do topo
+];
+const POLES = [[23.4, 91.8], [47.8, 91.6], [88, 94.5]]; // postes da rua de baixo, na foto 3
+const RAD = Math.PI / 180, wrap180 = d => ((d % 360) + 540) % 360 - 180;
+let vooFx = [];
+function initVooNight() {
+  let s = 5; const rr = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  vooFx = frames.map((fr, k) => {
+    const c = VCAM[k], pins = fr.querySelector('.pins');
+    const add = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); else { e.setAttribute('aria-hidden', 'true'); fr.insertBefore(e, pins); } return e; };
+    add('div', 'ftint'); add('div', 'flift');
+    const night = add('div', c.far ? 'night far' : 'night');
+    WINDOWS[k].forEach(([x, y]) => { const u = rr(); add('i', u < .05 ? 'tv' : u < .27 ? 'cool' : '', night).style.cssText = `left:${x}%;top:${y}%;--t:${(rr() * .8).toFixed(2)}`; });
+    (c.towns || []).forEach(([x0, y0, x1, y1]) => { for (let j = 0; j < 16; j++) add('i', 'dist', night).style.cssText = `left:${lerp(x0, x1, rr()).toFixed(1)}%;top:${lerp(y0, y1, rr()).toFixed(1)}%;--t:${(rr() * .5).toFixed(2)}`; }); // a cidade lá longe
+    if (k === 2) POLES.forEach(([x, y]) => { add('b', 'pool', night).style.cssText = `left:${x}%;top:${y + 4.5}%;--t:.04`; add('i', 'lamp', night).style.cssText = `left:${x}%;top:${y}%;--t:.04`; });
+    const sun = add('div', 'sunfx'), glint = add('div', 'glint'), mglint = add('div', 'glint moonglint'), mhalo = add('div', 'moonhalo'), moon = add('div', 'moonfx');
+    if (c.sea) [glint, mglint].forEach(g => { g.style.top = c.hz + '%'; g.style.height = (c.seaB - c.hz) + '%'; });
+    moon.innerHTML = '<svg viewBox="-10 -10 20 20"><circle class="m-dark" r="9"/><path class="m-lit"/></svg>';
+    return { sun, glint, mglint, mhalo, moon, lit: moon.querySelector('.m-lit') };
+  });
+}
+function vooSky(date, sun, over) { // o sol e a lua de agora, na posição real dentro de cada foto
+  if (!vooFx.length) return;
+  const moon = Sun.moon(date, CONFIG.lat, CONFIG.lng), clear = 1 - .85 * over, dark = clamp((-sun.altitude - 2) / 8, 0, 1);
+  VCAM.forEach((c, k) => {
+    const fx = vooFx[k], at = (brg, alt) => { const rel = wrap180(brg - c.brg); return { rel, x: 50 + rel / c.fov * 100, y: c.hz - alt / c.vf * 100 }; };
+    const onSea = (x, alt, max) => !!c.sea && x > c.sea[0] && x < c.sea[1] && alt > -1 && alt < max;
+    const path = (el, x, a) => { el.style.left = x.toFixed(1) + '%'; el.style.opacity = a.toFixed(3); };
+    // sol: o brilho fica onde ele está de verdade; fora do quadro, vira só um clarão na borda
+    const S = at(sun.bearing, sun.altitude), half = c.fov / 2;
+    let sa = 0;
+    if (sun.altitude > -5 && sun.altitude < 40) sa = Math.abs(S.rel) < half ? clamp(1 - Math.abs(sun.altitude - 3) / 20, 0, .95) : clamp(.3 - (Math.abs(S.rel) - half) / 90, 0, .3) * clamp(sun.altitude / 4 + 1, 0, 1);
+    fx.sun.style.left = clamp(S.x, -8, 108).toFixed(1) + '%'; fx.sun.style.top = clamp(S.y, -14, 96).toFixed(1) + '%';
+    fx.sun.style.opacity = (sa * clear).toFixed(3);
+    path(fx.glint, S.x, onSea(S.x, sun.altitude, 26) ? clamp(1 - sun.altitude / 26, 0, 1) * .75 * clear : 0);
+    // lua: posição, fase (a parte acesa olha para o sol) e o caminho de luz no mar
+    const Mn = at(moon.bearing, moon.altitude), up = clamp(moon.altitude / 3, 0, 1) * dark;
+    const inF = Mn.x > -3 && Mn.x < 103 && Mn.y > -5 && Mn.y < c.hz - .5;
+    fx.moon.style.left = Mn.x.toFixed(2) + '%'; fx.moon.style.top = Mn.y.toFixed(2) + '%';
+    fx.moon.style.opacity = inF ? (up * (1 - .9 * over)).toFixed(3) : 0;
+    if (inF) {
+      const f = moon.fraction, rx = Math.abs(1 - 2 * f) * 9, ang = Math.atan2((S.y - Mn.y) * 3, (S.x - Mn.x) * 4) / RAD;
+      fx.lit.setAttribute('d', `M0,-9A9,9 0 0 1 0,9A${rx.toFixed(2)},9 0 0 ${f < .5 ? 0 : 1} 0,-9Z`);
+      fx.lit.setAttribute('transform', `rotate(${ang.toFixed(1)})`);
+    }
+    // nas telas largas o topo da foto fica cortado: a lua acima do quadro ainda clareia o céu
+    const hv = Math.abs(Mn.rel) < half + 8 && moon.altitude > 0 && moon.altitude < 40 ? up * (.2 + .8 * moon.fraction) * clamp(1 - moon.altitude / 40, 0, 1) * (1 - .9 * over) : 0;
+    fx.mhalo.style.left = Mn.x.toFixed(1) + '%'; fx.mhalo.style.top = Mn.y.toFixed(1) + '%'; fx.mhalo.style.opacity = hv.toFixed(3);
+    path(fx.mglint, Mn.x, onSea(Mn.x, moon.altitude, 70) && moon.altitude > 0 ? up * (.3 + .7 * moon.fraction) * clamp(1.25 - moon.altitude / 55, 0, 1) * .85 * (1 - .9 * over) : 0);
+  });
+}
+// mapa do drone: a planta em pé (mar à direita) e um cone mostrando de onde cada foto foi tirada
+let miniCone = null, miniGrad = null, miniCam = null, miniPulse = null, miniLast = '';
+const MINI_R = [760, 340, 230]; // alcance do cone de cada foto, em pixels da planta
+const dirOf = b => [Math.cos((b - 90 - window.JA.ang) * RAD), Math.cos((b - 180 - window.JA.ang) * RAD)]; // rumo -> direção no mapa
+function initMini() {
+  if (!mini) return;
+  const J = window.JA, [S0, S1] = J.coast, n = J.nrm, len = Math.hypot(S1[0] - S0[0], S1[1] - S0[1]), cv = [(S1[0] - S0[0]) / len, (S1[1] - S0[1]) / len];
+  const P = p => { const dx = p[0] - S0[0], dy = p[1] - S0[1]; return [dx * n[0] + dy * n[1], dx * cv[0] + dy * cv[1]]; };
+  const pts = arr => arr.map(p => P(p).map(v => v.toFixed(1)).join(',')).join(' ');
+  const svgM = mini.querySelector('svg'); svgM.setAttribute('viewBox', '-232 -250 340 840');
+  const defs = mk('defs', {}, svgM), g = mk('radialGradient', { id: 'mmGrad', gradientUnits: 'userSpaceOnUse', r: 300 }, defs);
+  mk('stop', { offset: 0, 'stop-color': '#F2D48A', 'stop-opacity': .6 }, g); mk('stop', { offset: 1, 'stop-color': '#F2D48A', 'stop-opacity': 0 }, g);
+  const sg = mk('linearGradient', { id: 'mmSea', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+  mk('stop', { offset: 0, 'stop-color': '#7fb3cc', 'stop-opacity': .6 }, sg); mk('stop', { offset: 1, 'stop-color': '#2f5f86', 'stop-opacity': .55 }, sg);
+  mk('rect', { x: 22, y: -250, width: 86, height: 840, fill: 'url(#mmSea)' }, svgM);
+  for (let k = 0, x = 36, gap = 12; k < 4; k++, x += gap, gap *= 1.45) mk('line', { x1: x, y1: -250, x2: x, y2: 590, class: 'mm-wave', 'stroke-opacity': (.28 * Math.pow(.75, k)).toFixed(2) }, svgM);
+  mk('rect', { x: 1.5, y: -250, width: 20.5, height: 840, class: 'mm-sand' }, svgM);
+  mk('line', { x1: 22, y1: -250, x2: 22, y2: 590, class: 'mm-shore' }, svgM);
+  mk('polygon', { points: pts(J.roads[0]), class: 'mm-roads' }, svgM);
+  J.roads.slice(1).forEach(b => mk('polygon', { points: pts(b), class: 'mm-block' }, svgM));
+  J.lots.forEach(L => mk('polygon', { points: pts(L.p.split(' ').map(s => s.split(',').map(Number))), class: 'mm-lot' }, svgM));
+  miniCone = mk('polygon', { fill: 'url(#mmGrad)' }, svgM); miniGrad = g;
+  mk('polyline', { points: VCAM.map(c => c.at[1] + ',' + c.at[0]).join(' '), class: 'mm-route' }, svgM);
+  VCAM.forEach(c => mk('circle', { cx: c.at[1], cy: c.at[0], r: 8, class: 'mm-stop' }, svgM));
+  miniPulse = mk('circle', { r: 10, class: 'mm-pulse' }, svgM); miniCam = mk('circle', { r: 10, class: 'mm-cam' }, svgM);
+  const nd = dirOf(0), nx = -196, ny = -205; // o norte de verdade (com o mar à direita, fica para cima e para a esquerda)
+  mk('path', { d: 'M0,-17L7,8L0,4L-7,8Z', transform: `translate(${nx},${ny}) rotate(${(Math.atan2(nd[0], -nd[1]) / RAD).toFixed(1)})`, class: 'mm-n' }, svgM);
+  mk('text', { x: (nx + nd[0] * 33).toFixed(1), y: (ny + nd[1] * 33).toFixed(1), class: 'mm-nt' }, svgM).textContent = 'N';
+}
+function miniFrame(p) {
+  if (!miniCone) return;
+  const s = p * 2, i = Math.min(1, Math.floor(s)), t = clamp((s - i - .18) / .64, 0, 1), k = t * t * (3 - 2 * t); // para em cada foto e voa entre elas
+  const A = VCAM[i], B = VCAM[i + 1], x = lerp(A.at[1], B.at[1], k), y = lerp(A.at[0], B.at[0], k);
+  const brg = (A.brg + wrap180(B.brg - A.brg) * k + 360) % 360, fov = lerp(A.fov, B.fov, k), R = lerp(MINI_R[i], MINI_R[i + 1], k);
+  let pts = x.toFixed(1) + ',' + y.toFixed(1);
+  for (let j = 0; j <= 10; j++) { const d = dirOf(brg - fov / 2 + fov * j / 10); pts += ' ' + (x + d[0] * R).toFixed(1) + ',' + (y + d[1] * R).toFixed(1); }
+  miniCone.setAttribute('points', pts); miniGrad.setAttribute('r', R.toFixed(0));
+  [miniGrad, miniCam, miniPulse].forEach(e => { e.setAttribute('cx', x.toFixed(1)); e.setAttribute('cy', y.toFixed(1)); });
+  const w = compassFine(brg); if (w !== miniLast) { miniLast = w; miniDir.textContent = w; }
+}
 
 /* ---------- CONTADORES ---------- */
 function initCounters() {
@@ -921,12 +1038,11 @@ function renderPanel() {
 addEventListener('storage', e => { if (e.key === SKEY) { STATUS = loadStatus(); paint(); } });
 
 /* ---------- INIT ---------- */
-initHero(); initWa(); initCounters();
+initVooNight(); initMini(); initHero(); initWa(); initCounters();
 buildMap(); initWash(); initPanZoom(); initMapUI(); paint(); initVisit(); initPanel();
 caps.forEach(c => { const h = c.querySelector('h2'); const words = h.textContent.split(' ');
   h.setAttribute('aria-label', h.textContent); h.textContent = '';
   words.forEach((w, i) => { const o = document.createElement('span'); o.className = 'w'; o.setAttribute('aria-hidden', 'true'); const s = document.createElement('span'); s.textContent = w; s.style.transitionDelay = (i * .07) + 's'; o.appendChild(s); h.appendChild(o); if (i < words.length - 1) h.appendChild(document.createTextNode(' ')); }); });
-for (let i = 0; i < 40; i++) hudTicks.appendChild(document.createElement('i'));
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
 loadWeather(); setInterval(() => { if (!document.hidden) loadWeather(); }, WX_TTL + 3e4);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (simMinutes === null) updateClock(); loadWeather(); });

@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261211d">
+<link rel="stylesheet" href="styles.css?v=20261211k">
 </head>
 <body>
 
@@ -116,10 +116,9 @@
       </article>
     </div>
     <div class="photo-tint"></div>
-    <div class="hud" aria-hidden="true">
-      <div class="hud-row"><span>Altitude</span><b id="hudAlt">180</b><small>m</small></div>
-      <div class="hud-tape"><div class="hud-ticks" id="hudTicks"></div><i class="hud-mark"></i></div>
-      <div class="hud-row"><span>Rumo</span><b id="hudHdg">340</b><small>°</small></div>
+    <div class="hud" id="mini" aria-hidden="true">
+      <svg></svg>
+      <p class="mini-lbl">Vista para o <b id="miniDir">oeste</b></p>
     </div>
     <ol class="voo-steps" aria-hidden="true"><li>O lugar</li><li>O bairro</li><li>O seu lote</li></ol>
     <div class="voo-progress" aria-hidden="true"><i></i></div>
@@ -345,7 +344,7 @@
 
 <script src="vendor/lenis.min.js" defer></script>
 <script src="data.js?v=20261207" defer></script>
-<script src="app.js?v=20261211d" defer></script>
+<script src="app.js?v=20261211i" defer></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module" src="maquete.js?v=20261211g"></script>
 </body>
