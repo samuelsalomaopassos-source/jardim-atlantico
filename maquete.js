@@ -143,6 +143,24 @@ function withCS(mat) { // escurece o que estiver embaixo de uma nuvem (chão, te
   return mat;
 }
 
+let aoN = 0;
+function withAO(mat, { base = .62, h = 1.5, eave = false } = {}) { // oclusão de ambiente barata: a base das paredes escurece (e, nas casas, a faixa sob o beiral)
+  const prev = mat.onBeforeCompile, key = 'ao' + (++aoN) + (mat.customProgramCacheKey ? String(mat.customProgramCacheKey()).slice(0, 12) : '');
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = (eave ? 'attribute float aEave; varying float vEave;\n' : '') + 'varying float vAoY;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vAoY = position.y;${eave ? ' vEave = aEave;' : ''}`);
+    sh.fragmentShader = (eave ? 'varying float vEave;\n' : '') + 'varying float vAoY;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float ao = mix(${base.toFixed(3)}, 1., smoothstep(0., ${h.toFixed(3)}, vAoY));
+        ${eave ? 'ao *= 1. - .2 * smoothstep(vEave - .9, vEave - .12, vAoY) * (1. - smoothstep(vEave + .02, vEave + .3, vAoY));' : ''}
+        diffuseColor.rgb *= ao; }`);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+// sorteio separado para os detalhes novos (placas, muros, jardins, postes), sem mudar a maquete já aprovada
+let seed3 = 913; const rnd3 = () => (seed3 = (seed3 * 16807) % 2147483647) / 2147483647;
+
 /* ---------- chão, areia e restinga ---------- */
 function noiseTex(cols, n = 512, blobs = 2600) {
   const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
@@ -410,10 +428,11 @@ function buildHouse(kind) {
     roofOn(Rb, Wb, W, D, H, .5, 'gable', .75);
     lamp = [door, 2.45, D / 2 + .2];
   }
-  return { walls: Wb.geo(), roof: Rb.geo(), glass: Gb.geo(), W, D, lamp };
+  return { walls: Wb.geo(), roof: Rb.geo(), glass: Gb.geo(), W, D, H, lamp };
 }
 const HOUSE = [0, 1, 2].map(buildHouse);
-const matBody = withCS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, emissive: '#ffb45e', emissiveIntensity: 0 }));
+HOUSE.forEach(Hh => { const n = Hh.walls.attributes.position.count; Hh.walls.setAttribute('aEave', new THREE.Float32BufferAttribute(new Float32Array(n).fill(Hh.H), 1)); });
+const matBody = withAO(withCS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, emissive: '#ffb45e', emissiveIntensity: 0 })), { eave: true });
 const matRoof = withCS(new THREE.MeshStandardMaterial({ map: tileTex, roughness: .78 }));
 const matGlass = new THREE.MeshStandardMaterial({ color: '#3d4f5c', roughness: .12, metalness: .35, emissive: '#ffc070', emissiveIntensity: 0 });
 const matGlassOff = new THREE.MeshStandardMaterial({ color: '#34444f', roughness: .12, metalness: .35 });
@@ -434,7 +453,7 @@ const IM = HOUSE.map((H, k) => ({
   walls: new THREE.InstancedMesh(H.walls, matBody, counts[k]), roof: new THREE.InstancedMesh(H.roof, matRoof, counts[k]),
   glassOn: new THREE.InstancedMesh(H.glass, matGlass, litCounts[k]), glassOff: new THREE.InstancedMesh(H.glass, matGlassOff, counts[k] - litCounts[k]), i: 0, on: 0, off: 0,
 }));
-const nW = plan.length * 2, muretas = new THREE.InstancedMesh((() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); return g; })(), withCS(new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: .9 })), nW);
+const nW = plan.length * 3, muretas = new THREE.InstancedMesh((() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); return g; })(), withAO(withCS(new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: .9, emissive: '#4a453d', emissiveIntensity: .35 })), { base: .78, h: .5 }), nW);
 const pools = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .2, 1), matPool, plan.length);
 const hm = new THREE.Matrix4(), lm = new THREE.Matrix4(), tv = new THREE.Vector3(); let nMur = 0, nPool = 0;
 plan.forEach(h => {
@@ -534,6 +553,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
 }
 
 /* ---------- coqueiros ---------- */
+const treeSpots = [], palmSpots = []; // onde ficam árvores e coqueiros (para a sombra de contato)
 {
   const nP = mobile ? 100 : 200;
   // tronco curvo com anéis
@@ -558,7 +578,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
     else { const s = spots[Math.floor(rnd() * spots.length)]; [x, z] = toW(s.px + (rnd() - .5) * 8, s.py + (rnd() < .5 ? -4.5 : 4.5)); }
     if (nearStreet(x, z)) { const a = (rnd() - .5) * 1500, o = -rnd() * 70 - 8; [x, z] = AC(a, o); }
     const h = 9 + rnd() * 8, yaw = rnd() * 6.283, tw = 1.1 + rnd() * .3;
-    o3.position.set(x, .4, z); o3.rotation.set(0, yaw, (rnd() - .5) * .12); o3.scale.set(tw, h, tw); o3.updateMatrix(); trunks.setMatrixAt(i, o3.matrix);
+    o3.position.set(x, .4, z); o3.rotation.set(0, yaw, (rnd() - .5) * .12); o3.scale.set(tw, h, tw); o3.updateMatrix(); trunks.setMatrixAt(i, o3.matrix); palmSpots.push(x, z);
     top.set(.16, 1, 0).applyMatrix4(o3.matrix);
     for (let f = 0; f < FPER; f++) {
       const young = f >= FPER - 3, L = (young ? 2.8 : 4.6) + rnd() * 1.8;
@@ -578,6 +598,7 @@ const tint = () => new THREE.Color().setHSL(.0 + rnd() * .04, 0, .82 + rnd() * .
   const meshes = treeGeos.map(g => new THREE.InstancedMesh(g, treeMat, nT)), cnt = [0, 0, 0];
   const put = (x, z, s, kind) => {
     const m = meshes[kind]; if (cnt[kind] >= nT || nearStreet(x, z, 8)) return;
+    treeSpots.push(x, z, s);
     o3.position.set(x, 0, z); o3.rotation.set(0, rnd() * 6.283, 0); o3.scale.set(s * (.9 + rnd() * .25), s * (.85 + rnd() * .35), s * (.9 + rnd() * .25)); o3.updateMatrix();
     m.setMatrixAt(cnt[kind], o3.matrix); m.setColorAt(cnt[kind], tint()); cnt[kind]++;
   };
@@ -623,6 +644,145 @@ const motesGeo = new THREE.BufferGeometry(); motesGeo.setAttribute('position', n
 const motesMat = new THREE.PointsMaterial({ map: dot, size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .85 });
 scene.add(new THREE.Points(motesGeo, motesMat));
 
+/* ---------- detalhes das casas e da rua: sombra de contato, muros, placas solares, caminhos, jardins e postes ---------- */
+const BLOCKS_P = R.slice(1);
+const inBlockW = (x, z) => { const px = x / M + CX, py = z / M + CY; return BLOCKS_P.some(P => inPoly(px, py, P)); };
+function softTex(k, pw) { // sombra suave em preto: k = tamanho do miolo escuro (0 = redonda)
+  const n = 128, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), img = g.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = (x + .5) / n * 2 - 1, v = (y + .5) / n * 2 - 1;
+    const d = k ? Math.hypot(Math.max(Math.abs(u) - k, 0), Math.max(Math.abs(v) - k, 0)) / (1 - k) : Math.hypot(u, v);
+    img.data[(y * n + x) * 4 + 3] = Math.round(Math.pow(Math.max(0, 1 - d), pw) * 255);
+  }
+  g.putImageData(img, 0, 0); return new THREE.CanvasTexture(c);
+}
+const flatG = (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })();
+const aoMat = (tex, op) => new THREE.MeshBasicMaterial({ map: tex, color: 0x000000, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const nH = plan.length;
+const aoHouse = new THREE.InstancedMesh(flatG, aoMat(softTex(.7, 1.7), .5), nH);
+const aoWall = new THREE.InstancedMesh(flatG, aoMat(softTex(.15, 1.3), .36), nH * 3);
+bushGeo.computeBoundingBox(); const BUSH_W = bushGeo.boundingBox.max.x - bushGeo.boundingBox.min.x;
+const shrubs = new THREE.InstancedMesh(bushGeo, treeMat, nH * 6);
+const aoRound = new THREE.InstancedMesh(flatG, aoMat(softTex(0, 1.4), .4), treeSpots.length / 3 + palmSpots.length / 2 + nH * 6);
+// placa solar: módulos azul-escuros com moldura clara
+const panelTex = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#18253d'; g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = 'rgba(150,170,200,.35)'; g.lineWidth = 1;
+  for (let x = 8; x < 256; x += 8) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, 128); g.stroke(); }
+  for (let y = 8; y < 128; y += 8) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(256, y + .5); g.stroke(); }
+  g.strokeStyle = '#cfd5dc'; g.lineWidth = 3;
+  for (let x = 0; x <= 256; x += 64) { g.beginPath(); g.moveTo(Math.min(254.5, x + 1.5), 0); g.lineTo(Math.min(254.5, x + 1.5), 128); g.stroke(); }
+  for (let y = 0; y <= 128; y += 64) { g.beginPath(); g.moveTo(0, Math.min(126.5, y + 1.5)); g.lineTo(256, Math.min(126.5, y + 1.5)); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t;
+})();
+const panels = new THREE.InstancedMesh(flatG, withCS(new THREE.MeshStandardMaterial({ map: panelTex, roughness: .3, metalness: .5 })), Math.ceil(nH * .45));
+const slabs = new THREE.InstancedMesh((() => { const g = new THREE.BoxGeometry(1, .05, 1); g.translate(0, .025, 0); return g; })(), withCS(new THREE.MeshStandardMaterial({ color: '#d8d2c6', roughness: .92 })), nH * 2);
+// telhados de cada modelo (iguais aos de buildHouse): X, Z, beiral e caimento
+const ROOF = [{ hip: true, X: 10.6 / 2 + .7, Z: 8.6 / 2 + .7, ey: 3.1 - .08, p: .58 }, { hip: true, X: 9.4 / 2 + .65, Z: 8.4 / 2 + .65, ey: 6 - .08, p: .55 }, { hip: false, X: 11.4 / 2 + .75, Z: 8.2 / 2 + .75, ey: 3 - .08, p: .5 }];
+const DOOR_X = [1.6, 1.4, .4], PORCH = [2.65, 0, 0];
+const NORTH = new THREE.Vector3(-1, 0, 0); // norte do mundo (planta: norte = -x)
+{
+  const q = new THREE.Quaternion(), qy = new THREE.Quaternion(), qt = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), lm2 = new THREE.Matrix4(), mm = new THREE.Matrix4();
+  const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1), I = new THREE.Quaternion();
+  let nHo = 0, nWa = 0, nSh = 0, nRo = 0, nPa = 0, nSl = 0;
+  const local = (x, y, z, rot, sx, sy, sz) => { lm2.compose(pv.set(x, y, z), rot, sv.set(sx, sy, sz)); return mm.copy(hm).multiply(lm2); };
+  const roundAO = (x, y, z, d) => { o3.position.set(x, y, z); o3.rotation.set(0, 0, 0); o3.scale.set(d, 1, d); o3.updateMatrix(); aoRound.setMatrixAt(nRo++, o3.matrix); };
+  const tint3 = () => new THREE.Color().setHSL(rnd3() * .04, 0, .8 + rnd3() * .3).lerp(new THREE.Color().setHSL(.12 + rnd3() * .1, .35, .75), .25);
+  plan.forEach(h => {
+    const Hh = HOUSE[h.kind], RF = ROOF[h.kind], W = Hh.W, Dd = Hh.D;
+    o3.position.set(h.x, .45, h.z); o3.rotation.set(0, h.yaw, 0); o3.scale.setScalar(h.sc); o3.updateMatrix(); hm.copy(o3.matrix);
+    // sombra de contato da casa
+    aoHouse.setMatrixAt(nHo++, local(0, .012, 0, I, W + 3.4, 1, Dd + 3.4));
+    // muro da frente (sombra), muro lateral (de um lado só: o vizinho fecha o outro) e caminho até a porta
+    const zf = Dd / 2 + (h.s.big ? 4.2 : 5.6), xl = -W / 2 - 1.4, xr = W / 2 + 1.4, gate0 = (h.kind === 2 ? -5.2 : Hh.lamp[0] - 1.6), gate1 = gate0 + 3.4;
+    [[xl, gate0], [gate1, xr]].forEach(([a, b]) => { if (b - a < .5) return; aoWall.setMatrixAt(nWa++, local((a + b) / 2, .012, zf, I, b - a + .9, 1, 1.3));
+      // arbustos do jardim, rente ao muro, por dentro
+      const n = Math.max(1, Math.floor((b - a) / 2.3));
+      for (let k = 0; k < n; k++) {
+        if (mobile && k % 2) continue;
+        const x = a + (b - a) * (k + .5) / n + (rnd3() - .5) * .5, w = 1.1 + rnd3() * .6, s = w / BUSH_W;
+        lm2.compose(pv.set(x, 0, zf - .85), qy.setFromAxisAngle(AY, rnd3() * 6.283), sv.set(s, s * (.75 + rnd3() * .35), s)); mm.copy(hm).multiply(lm2);
+        shrubs.setMatrixAt(nSh, mm); shrubs.setColorAt(nSh++, tint3());
+        pv.setFromMatrixPosition(mm); roundAO(pv.x, .462, pv.z, w * 1.5);
+      }
+    });
+    const zb = -Dd / 2 - 3.5, zc = (zf + zb) / 2, len = zf - zb;
+    muretas.setMatrixAt(nMur++, local(xr, 0, zc, I, .16, 1.2, len));
+    aoWall.setMatrixAt(nWa++, local(xr, .012, zc, I, 1.3, 1, len + .9));
+    if (h.kind === 2) slabs.setMatrixAt(nSl++, local(-3.4, 0, (Dd / 2 + zf) / 2, I, 3.0, 1, zf - Dd / 2 - .1)); // garagem
+    else { const z0 = Dd / 2 + PORCH[h.kind]; slabs.setMatrixAt(nSl++, local(DOOR_X[h.kind] + .1, 0, (z0 + zf) / 2, I, 1.2, 1, zf - z0 - .1)); }
+    // um arbusto no canto da frente da casa
+    { const w = 1.2 + rnd3() * .5, s = w / BUSH_W; lm2.compose(pv.set(-W / 2 + .7, 0, Dd / 2 + .8), qy.setFromAxisAngle(AY, rnd3() * 6.283), sv.set(s, s * .8, s)); mm.copy(hm).multiply(lm2);
+      shrubs.setMatrixAt(nSh, mm); shrubs.setColorAt(nSh++, tint3()); pv.setFromMatrixPosition(mm); roundAO(pv.x, .462, pv.z, w * 1.5); }
+    // placas solares em uma a cada quatro casas, na água do telhado que olha para o norte (no hemisfério sul, o sol passa pelo norte)
+    if (rnd3() < .26) {
+      const th = Math.atan(RF.p), dc = 1.45, y = RF.ey + dc * RF.p + .13;
+      if (RF.hip) {
+        const plusX = pv.set(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).dot(NORTH) > 0, sg = plusX ? 1 : -1;
+        q.copy(qt.setFromAxisAngle(AZ, -sg * th)).multiply(qy.setFromAxisAngle(AY, Math.PI / 2));
+        panels.setMatrixAt(nPa++, local(sg * (RF.X - dc), y, 0, q, 3.4, 1, 2.0));
+      } else {
+        const dn = pv.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)).dot(NORTH), sg = dn > .05 ? 1 : dn < -.05 ? -1 : (rnd3() < .5 ? 1 : -1);
+        q.copy(qt.setFromAxisAngle(AX, sg * th));
+        panels.setMatrixAt(nPa++, local(rnd3() < .5 ? -1.3 : 1.3, y, sg * (RF.Z - dc), q, 5.0, 1, 2.2));
+      }
+    }
+  });
+  for (let i = 0; i < treeSpots.length; i += 3) { const x = treeSpots[i], z = treeSpots[i + 1], s = treeSpots[i + 2]; roundAO(x, inBlockW(x, z) ? .462 : .03, z, s * 1.7); }
+  for (let i = 0; i < palmSpots.length; i += 2) { const x = palmSpots[i], z = palmSpots[i + 1]; roundAO(x, inBlockW(x, z) ? .462 : .05, z, 2.8); }
+  aoHouse.count = nHo; aoWall.count = nWa; shrubs.count = nSh; aoRound.count = nRo; panels.count = nPa; slabs.count = nSl;
+  muretas.count = nMur; muretas.instanceMatrix.needsUpdate = true;
+  shrubs.receiveShadow = true; slabs.receiveShadow = true; panels.receiveShadow = true;
+  aoHouse.renderOrder = aoWall.renderOrder = aoRound.renderOrder = 1;
+  scene.add(aoHouse, aoWall, aoRound, shrubs, panels, slabs);
+}
+// postes de concreto com braço de luz, como os da rua real (ver a foto do lote), e as poças de luz que eles fazem à noite
+const poleG = merge([
+  paint(new THREE.CylinderGeometry(.1, .17, 8.2, 6).translate(0, 4.1, 0).toNonIndexed(), () => C('#c9c4b9')),
+  paint(new THREE.BoxGeometry(2.0, .09, .09).translate(1.0, 7.92, 0).toNonIndexed(), () => C('#9c9890')),
+  paint(new THREE.BoxGeometry(.6, .17, .28).translate(1.95, 7.8, 0).toNonIndexed(), () => C('#ebe8df')),
+]);
+poleG.computeVertexNormals();
+const lampMesh = new THREE.InstancedMesh(poleG, withCS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 })), 420);
+const poolTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: '#ffc27e', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, fog: false });
+const lightPools = new THREE.InstancedMesh(flatG, poolMat, 420 + nH);
+const lampGlowMat = new THREE.PointsMaterial({ map: dot, size: 5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true, fog: false });
+{
+  const outerP = R[0], lampPos = [], heads = [], dim = new THREE.Color(.5, .5, .5), full = new THREE.Color(1, 1, 1);
+  const onRoad = (x, z) => { const px = x / M + CX, py = z / M + CY; return inPoly(px, py, outerP) && !BLOCKS_P.some(P => inPoly(px, py, P)); };
+  let nL = 0, nP = 0;
+  const pool = (x, y, z, d, col) => { o3.position.set(x, y, z); o3.rotation.set(0, 0, 0); o3.scale.set(d, 1, d); o3.updateMatrix(); lightPools.setMatrixAt(nP, o3.matrix); lightPools.setColorAt(nP++, col); };
+  BLOCKS_P.forEach(P => {
+    const Wp = P.map(([px, py]) => toW(px, py));
+    let carry = 8 + rnd3() * 20;
+    for (let i = 0; i < Wp.length && nL < 420; i++) {
+      const a = Wp[i], b = Wp[(i + 1) % Wp.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 1e-3) continue;
+      const ux = dx / len, uz = dz / len;
+      let t = carry;
+      for (; t < len; t += 34) {
+        const ex = a[0] + ux * t, ez = a[1] + uz * t;
+        let nx = -uz, nz = ux; // normal da borda, virada para a rua
+        if (!onRoad(ex + nx * 2.5, ez + nz * 2.5)) { nx = -nx; nz = -nz; if (!onRoad(ex + nx * 2.5, ez + nz * 2.5)) continue; }
+        const x = ex - nx * .7, z = ez - nz * .7; // poste na calçada, braço sobre a rua
+        if (lampPos.some(p => Math.hypot(p[0] - x, p[1] - z) < 17) || nL >= 420) continue;
+        o3.position.set(x, .45, z); o3.rotation.set(0, Math.atan2(-nz, nx), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); lampMesh.setMatrixAt(nL++, o3.matrix);
+        lampPos.push([x, z]); heads.push(x + nx * 1.95, .45 + 7.7, z + nz * 1.95);
+        pool(x + nx * 2.6, .135, z + nz * 2.6, 14, full);
+      }
+      carry = t - len;
+    }
+  });
+  // luz que sai das casas acesas e cai no jardim da frente
+  plan.forEach(h => { if (!h.lit) return; o3.position.set(h.x, .45, h.z); o3.rotation.set(0, h.yaw, 0); o3.scale.setScalar(h.sc); o3.updateMatrix();
+    const Hh = HOUSE[h.kind], p = new THREE.Vector3(Hh.lamp[0], 0, Hh.D / 2 + 1.6).applyMatrix4(o3.matrix); pool(p.x, .466, p.z, 7.5, dim); });
+  lampMesh.count = nL; lightPools.count = nP;
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
+  scene.add(lampMesh, lightPools, new THREE.Points(hg, lampGlowMat));
+}
+
 /* ---------- luz do dia (sincronizada com a abertura) e o tempo de agora em Mucuri ---------- */
 const tmpC = new THREE.Color(); let lotBase = .4, lastDate = new Date(), hemiBase = 1, fogBase = .00021, fogClear = .00021, fogAltK = 1, upK = 1; // upK: 1 = câmera acima da camada de nuvens
 let WXd = { cover: 0, over: 0, rain: 0, fog: 0, storm: 0, wind: 8, dir: 90, kind: 'limpo', ok: false };
@@ -658,6 +818,7 @@ function relight() {
   seaU.uLight.value = (.32 + .68 * day) * (1 - .22 * over); seaU.uSunCol.value.set(alt < 10 ? '#ffc27a' : '#fff4dd').multiplyScalar(1 - .92 * over);
   const night = L.lights;
   matBody.emissiveIntensity = night * .05; matGlass.emissiveIntensity = night * 2.4; winMat.opacity = night * .9;
+  lampGlowMat.opacity = night * .85; poolMat.opacity = night * .42;
   lotBase = .32 + night * 1.1;
   renderer.toneMappingExposure = 1.15 + .1 * day + .35 * night;
   // nuvens: brancas de dia, douradas no nascer e no pôr, azul-escuras à noite, cinzentas com o céu fechado
